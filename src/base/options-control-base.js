@@ -43,7 +43,7 @@ export default class OptionsControlBase extends StandardControlBase {
      * @returns {import('lit').TemplateResult | typeof nothing}
      */
     renderIndicator() {
-        return chevronDown(2, { role: 'presentation', 'data-chevron': true });
+        return chevronDown(2, { role: 'presentation', 'data-chevron': 'true' });
     }
 
     /**

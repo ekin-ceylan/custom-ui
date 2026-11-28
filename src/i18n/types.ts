@@ -110,6 +110,12 @@ export interface LocaleMessages {
      */
     noOptionsLabel: string;
 
+    /** Accessible label for a table column's sort button. */
+    sortColumnAriaLabel: (label: string) => string;
+
+    /** Accessible direction and priority of a sorted table column. */
+    sortColumnStateAriaLabel: (direction: 'asc' | 'desc', priority: number) => string;
+
     /**
      * Title for the undo button in rich text editor components.
      * Example: "Undo"

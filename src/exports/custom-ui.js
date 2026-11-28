@@ -65,7 +65,7 @@ export { default as ModalDialog } from '../components/dialog/modal-dialog.js';
 export { default as Image } from '../components/image/image.js';
 
 // List
-// export { default as TableComponent } from './components/table/table.js';
+export { default as DataTable } from '../components/table/data-table.js';
 export { default as Pagination } from '../components/table/pagination.js';
 
 // Button

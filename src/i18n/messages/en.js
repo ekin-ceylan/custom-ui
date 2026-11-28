@@ -23,6 +23,8 @@ export const enMessages = {
     clearButtonAriaLabel: 'Clear value',
     counterTitle: 'Character count',
     noOptionsLabel: 'No Records Found',
+    sortColumnAriaLabel: label => `Sort by ${label}`,
+    sortColumnStateAriaLabel: (direction, priority) => `Sorted ${direction === 'asc' ? 'ascending' : 'descending'}, priority ${priority}`,
     undoButtonTitle: 'Undo',
     redoButtonTitle: 'Redo',
     boldButtonTitle: 'Bold',

@@ -23,6 +23,8 @@ export const trMessages = {
     clearButtonAriaLabel: 'Değeri temizle',
     counterTitle: 'Karakter sayısı',
     noOptionsLabel: 'Kayıt Bulunamadı',
+    sortColumnAriaLabel: label => `${label} sütununa göre sırala`,
+    sortColumnStateAriaLabel: (direction, priority) => `${direction === 'asc' ? 'Artan' : 'Azalan'} sıralama, öncelik ${priority}`,
     undoButtonTitle: 'Geri al',
     redoButtonTitle: 'Yinele',
     boldButtonTitle: 'Kalın Yazı',

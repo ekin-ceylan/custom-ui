@@ -1,0 +1,71 @@
+t-table {
+    display: block;
+    overflow-x: auto;
+    font-family: 'Source Sans Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+t-table > table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+t-table > table :is(th, td) {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid #d9dee5;
+}
+
+t-table > table th {
+    background: #eef1f5;
+    color: #374151;
+}
+
+t-table > table th:has(button) {
+    cursor: pointer;
+}
+
+t-table > table th > button {
+    display: inline-flex;
+    flex-direction: column;
+    vertical-align: middle;
+    margin-left: 0.4rem;
+    padding: 0.2rem;
+    border: 0;
+    background: transparent;
+    color: #718096;
+    cursor: pointer;
+}
+
+t-table > table th > button:focus-visible {
+    outline: 2px solid #3b7fc4;
+    outline-offset: 2px;
+}
+
+t-table > table th > button svg {
+    width: 0.65rem;
+    height: 0.65rem;
+    fill: currentColor;
+}
+
+t-table > table th:not([data-sort]) > button svg {
+    opacity: 0.45;
+}
+
+t-table > table th > button svg:last-child {
+    transform: rotate(180deg);
+}
+
+t-table > table th[data-sort='asc'] > button svg:first-child,
+t-table > table th[data-sort='desc'] > button svg:last-child {
+    color: #1d4ed8;
+}
+
+t-table > table th > [data-sort-priority] {
+    margin-left: 0.2rem;
+    color: #1d4ed8;
+    font-size: 0.75em;
+}
+
+t-table > table .numeric {
+    text-align: right;
+}

@@ -21,12 +21,12 @@ import RangeSelect from './components/select/range-select.js';
 import ModalDialog from './components/dialog/modal-dialog.js';
 import { defineComponent } from './modules/utilities.js';
 import TcBox from './components/text-input/tc-box.js';
-import TableComponent from './components/table/table.js';
+import DataTable from './components/table/data-table.js';
 import Pagination from './components/table/pagination.js';
 
 import ControllerTest from './addons/rich-text/controller-test.js';
 
-defineComponent('typed-table', TableComponent);
+defineComponent('t-table', DataTable);
 defineComponent('typed-pagination', Pagination);
 
 defineComponent('text-box', TextBox);
