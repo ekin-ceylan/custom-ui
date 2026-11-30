@@ -3,7 +3,7 @@ import { triangle } from '../../modules/icons.js';
 import { spread } from '../../modules/spread.js';
 import LightComponentBase from '../../base/light-component-base.js';
 
-/** @typedef {import('../../models/TableField.js').default} TableField */
+/** @typedef {import('../../models/TableField.js').TableFieldConfig} TableField */
 /** @typedef {{column: string, direction: 'asc' | 'desc'}} TableSort */
 
 /**
@@ -11,6 +11,7 @@ import LightComponentBase from '../../base/light-component-base.js';
  * Sıralama durumunu öncelik sırasındaki `sort` dizisi üzerinden gösterir;
  * verinin sıralanması ve durumun güncellenmesi tüketiciye aittir.
  * `table:` önekli attribute'lar render sırasında içteki table elemanına aktarılır.
+ * `field.cellRenderer({ field, item, value, index })` hücre içeriğini özelleştirir.
  */
 export default class DataTable extends LightComponentBase {
     static get properties() {
@@ -26,7 +27,7 @@ export default class DataTable extends LightComponentBase {
 
         /** @type {TableField[]} */
         this.fields = [];
-        /** @type {object[]} */
+        /** @type {Record<string, unknown>[]} */
         this.items = [];
         /** @type {TableSort[]} Active sort criteria in priority order. */
         this.sort = [];
@@ -58,6 +59,7 @@ export default class DataTable extends LightComponentBase {
         const sortEntry = this.sort[sortIndex];
         const sortDirection = sortEntry?.direction ?? nothing;
         const firstMatchingIndex = this.fields.findIndex(candidate => (candidate.sortable || candidate.sortKey) && (candidate.sortKey || candidate.key) === sortKey);
+        /** @type {string | typeof nothing} */
         let ariaSort = nothing;
 
         if (sortIndex === 0 && fieldIndex === firstMatchingIndex) {
@@ -73,18 +75,28 @@ export default class DataTable extends LightComponentBase {
         </th>`;
     }
 
-    renderCell(field, item) {
+    /**
+     * @param {TableField} field
+     * @param {Record<string, unknown>} item
+     * @param {number} index
+     */
+    renderCell(field, item, index) {
         const value = item[field.key];
         const style = field.tdStyle ?? nothing;
         const className = field.tdClass ?? nothing;
+        const content = field.cellRenderer === undefined ? value : field.cellRenderer({ field, item, value, index });
 
-        return html`<td style=${style} class=${className}>${value}</td>`;
+        return html`<td style=${style} class=${className}>${content}</td>`;
     }
 
-    renderBodyRow(item) {
+    /**
+     * @param {Record<string, unknown>} item
+     * @param {number} index
+     */
+    renderBodyRow(item, index) {
         return html`
             <tr>
-                ${this.fields.map(field => this.renderCell(field, item))}
+                ${this.fields.map(field => this.renderCell(field, item, index))}
             </tr>
         `;
     }

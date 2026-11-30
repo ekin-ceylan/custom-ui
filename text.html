@@ -15,46 +15,103 @@
         <link rel="stylesheet" href="./src/styles/paginations.css" />
         <link rel="stylesheet" href="./src/styles/dialog.css" />
         <link rel="stylesheet" href="./src/styles/rich-text.css" />
+        <link rel="stylesheet" href="./src/styles/table.css" />
         <title>Custom Textbox Test</title>
+        <style>
+            text-area {
+                display: flex;
+                flex-direction: column;
+            }
+        </style>
     </head>
 
     <body>
         <form>
-            <text-area id="textarea2" label="tekstarea" required>
-                <template prop="value" prop-type="string">5</template>
-                <template prop="description"><strong>Önemli:</strong> Açıklama metni.</template>
-            </text-area>
-            <controller-test></controller-test>
+            <h2>Çalışanlar</h2>
+            <p>Tekli sıralama için başlığa, çoklu sıralama için Ctrl tuşuyla başlıklara tıklayın. Üçüncü tıklama sıralamayı kaldırır.</p>
+            <t-table id="employees-table" table:aria-label="Çalışanlar"></t-table>
             <br />
             <br />
-            <custom-option value="ank" label="Ankara Label">Ankara Text</custom-option>
-            <custom-option value="high" selected>High</custom-option>
-            <br />
-            <br />
-            <look-up label="City" name="city" value="initial" required clearable placeholder="Şehir seç">
-                <option value="initial">Initial</option>
-                <option value="changed">Changed</option>
-            </look-up>
-            <br />
-            <br />
+            <rich-text-editor
+                id="editor"
+                placeholder="Type something..."
+                value="<p>Initial</p>"
+                label="İçerik"
+                required
+                clearable
+                style="width: 100%; height: 300px"
+                maxlength="50"
+                minlength="20"
+                show-counter
+            ></rich-text-editor>
+
+            <pre>&lt;table class="my-table"&gt;&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;test&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;</pre>
+
             <button type="reset">Reset</button>
 
             <br />
         </form>
-        <rich-text-editor
-            id="editor"
-            placeholder="Type something..."
-            value="<p>Initial</p>"
-            label="İçerik"
-            required
-            clearable
-            style="width: 100%; height: 300px"
-            maxlength="50"
-            minlength="20"
-        ></rich-text-editor>
 
-        <pre>&lt;table class="my-table"&gt;&lt;tbody&gt;&lt;tr&gt;&lt;td&gt;test&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;</pre>
         <script type="module" src="./src/main.js"></script>
+        <script type="module">
+            import { html } from 'lit';
+
+            const table = document.querySelector('#employees-table');
+
+            table.fields = [
+                { key: 'name', label: 'Ad Soyad', sortKey: 'surname' },
+                { key: 'department', label: 'Departman', sortable: true },
+                { key: 'experience', label: 'Deneyim', sortable: true, thClass: 'numeric', tdClass: 'numeric', cellRenderer: ({ value }) => `${value} yıl` },
+                { key: 'city', label: 'Şehir' },
+                { key: 'actions', label: 'İşlemler', cellRenderer: ({ item }) => html`<button type="button" @click=${() => console.log('Sil:', item.id)}>Sil</button>` },
+            ];
+            const items = [
+                { id: 1, name: 'Deniz Yılmaz', surname: 'Yılmaz', department: 'Yazılım', experience: 5, city: 'İstanbul' },
+                { id: 2, name: 'Ayşe Demir', surname: 'Demir', department: 'Tasarım', experience: 8, city: 'Ankara' },
+                { id: 3, name: 'Can Aydın', surname: 'Aydın', department: 'Yazılım', experience: 2, city: 'İzmir' },
+                { id: 4, name: 'Ece Kaya', surname: 'Kaya', department: 'Ürün', experience: 12, city: 'İstanbul' },
+            ];
+            table.items = items;
+
+            const collator = new Intl.Collator('tr', { numeric: true });
+
+            table.addEventListener('sort-click', event => {
+                const { column, sort, originalEvent } = event.detail;
+                const existing = sort.find(entry => entry.column === column);
+                let direction;
+
+                if (!existing) {
+                    direction = 'asc';
+                } else if (existing.direction === 'asc') {
+                    direction = 'desc';
+                } else {
+                    direction = null;
+                }
+
+                const criterion = { column, direction };
+                let nextSort;
+
+                if (originalEvent.shiftKey) {
+                    if (existing) {
+                        nextSort = direction ? sort.map(entry => (entry.column === column ? criterion : entry)) : sort.filter(entry => entry.column !== column);
+                    } else {
+                        nextSort = [...sort, criterion];
+                    }
+                } else {
+                    nextSort = direction ? [criterion] : [];
+                }
+
+                table.items = [...items].sort((a, b) => {
+                    for (const entry of nextSort) {
+                        const direction = entry.direction === 'asc' ? 1 : -1;
+                        const comparison = collator.compare(String(a[entry.column]), String(b[entry.column]));
+                        if (comparison) return direction * comparison;
+                    }
+                    return 0;
+                });
+                table.sort = nextSort;
+            });
+        </script>
     </body>
 </html>
 

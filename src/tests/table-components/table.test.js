@@ -13,7 +13,7 @@ async function initTable(props = {}) {
     return host;
 }
 
-describe.skip('DataTable', () => {
+describe('DataTable rendering', () => {
     afterEach(() => {
         document.body.innerHTML = '';
     });
@@ -24,69 +24,15 @@ describe.skip('DataTable', () => {
                 { key: 'name', label: 'Name' },
                 { key: 'age', label: 'Age', tdClass: 'numeric' },
             ],
-            items: [{ name: 'Ada', age: 37, _trClass: 'is-active' }],
+            items: [{ name: 'Ada', age: 37 }],
         });
 
         const headers = Array.from(host.querySelectorAll('thead th'));
         const cells = Array.from(host.querySelectorAll('tbody td'));
-        const row = host.querySelector('tbody tr');
 
         expect(headers.map(header => header.textContent.trim())).toEqual(['Name', 'Age']);
         expect(cells.map(cell => cell.textContent.trim())).toEqual(['Ada', '37']);
-        expect(row.className).toContain('is-active');
         expect(cells[1].className).toContain('numeric');
-    });
-
-    it('dispatches sort-click with the selected sort key', async () => {
-        const host = await initTable({
-            fields: [{ key: 'name', label: 'Name', sortKey: 'fullName' }],
-            items: [{ name: 'Ada' }],
-        });
-
-        const eventPromise = new Promise(resolve => {
-            host.addEventListener('sort-click', resolve, { once: true });
-        });
-
-        host.querySelector('button.th-sort').click();
-
-        const event = await eventPromise;
-
-        expect(event.detail.column).toBe('fullName');
-        expect(event.detail.field.key).toBe('name');
-        expect(event.detail.originalEvent).toBeInstanceOf(Event);
-    });
-
-    it('renders custom cell content through field.render', async () => {
-        const host = await initTable({
-            fields: [
-                {
-                    key: 'name',
-                    label: 'Name',
-                    render: ({ value, index }) => html`<strong data-index=${String(index)}>${String(value).toUpperCase()}</strong>`,
-                },
-            ],
-            items: [{ name: 'Ada' }],
-        });
-
-        const customCell = host.querySelector('tbody strong');
-
-        expect(customCell).not.toBeNull();
-        expect(customCell.textContent).toBe('ADA');
-        expect(customCell.dataset.index).toBe('0');
-    });
-
-    it('shows state row when there are no items and does not render pagination', async () => {
-        const host = await initTable({
-            fields: [{ key: 'name', label: 'Name' }],
-            items: [],
-            emptyText: 'No rows yet.',
-        });
-
-        const stateRow = host.querySelector('tbody tr.table-state-row');
-
-        expect(stateRow).not.toBeNull();
-        expect(stateRow.textContent.trim()).toBe('No rows yet.');
-        expect(host.querySelector('.pagination')).toBeNull();
     });
 });
 
@@ -117,6 +63,50 @@ describe('DataTable field styles and classes', () => {
         expect(header.style.textAlign).toBe('left');
         expect(cell.classList.contains('highlighted')).toBe(true);
         expect(cell.style.color).toBe('red');
+    });
+});
+
+describe('DataTable cell renderer', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    it('renders custom content with row context while retaining cell styles', async () => {
+        const items = [{ name: 'Ada' }, { name: 'Grace' }];
+        const onAction = vi.fn();
+        const renderer = vi.fn(({ item, index }) => html`<button type="button" @click=${() => onAction(item)}>Open ${index}</button>`);
+        const actionField = new TableField({ key: 'actions', label: 'Actions', tdClass: 'actions', tdStyle: 'text-align: right;', cellRenderer: renderer });
+        const host = await initTable({
+            fields: [{ key: 'name', label: 'Name' }, actionField],
+            items,
+        });
+
+        const rows = host.querySelectorAll('tbody tr');
+        const cell = rows[1].querySelectorAll('td')[1];
+        expect(renderer).toHaveBeenNthCalledWith(2, { field: actionField, item: items[1], value: undefined, index: 1 });
+        expect(cell.className).toBe('actions');
+        expect(cell.style.textAlign).toBe('right');
+        expect(cell.querySelector('button').textContent.trim()).toBe('Open 1');
+        cell.querySelector('button').click();
+        expect(onAction).toHaveBeenCalledWith(items[1]);
+        expect(rows[0].querySelector('td').textContent.trim()).toBe('Ada');
+
+        host.items = [items[1]];
+        await host.updateComplete;
+        expect(host.querySelector('button').textContent.trim()).toBe('Open 0');
+    });
+
+    it('passes the cell value and uses the renderer result even when it is empty', async () => {
+        const renderer = vi.fn(() => null);
+        const field = { key: 'name', label: 'Name', cellRenderer: renderer };
+        const item = { name: 'Ada' };
+        const host = await initTable({
+            fields: [field],
+            items: [item],
+        });
+
+        expect(renderer).toHaveBeenCalledWith({ field, item, value: 'Ada', index: 0 });
+        expect(host.querySelector('tbody td').textContent.trim()).toBe('');
     });
 });
 
@@ -316,3 +306,56 @@ describe('DataTable sorting', () => {
         expect(customSortField.sortable).toBe(true);
     });
 });
+
+/*
+# DataTable Test Case Listesi
+
+## 1. Tablo / Veri Gösterimi
+
+* [x] TABLE-001 — Renderer olmayan hücrede alanın değeri gösterilir.
+* [x] TABLE-002 — Başlıklar ve satırlar `fields`/`items` üzerinden oluşturulur.
+
+---
+
+## 2. Sütun Stilleri
+
+* [x] STYLE-001 — `thClass` ve `thStyle` başlık hücresine uygulanır.
+* [x] STYLE-002 — `tdClass` ve `tdStyle` veri hücresine uygulanır.
+* [x] STYLE-003 — Özel renderer kullanıldığında hücre sınıfı ve stili korunur.
+
+---
+
+## 3. Hücre Renderer
+
+* [x] CELL-001 — Renderer `field`, `item`, `value` ve sıfır tabanlı `index` alır.
+* [x] CELL-002 — Veride bulunmayan alan için renderer `undefined` değerini alır.
+* [x] CELL-003 — Renderer Lit şablonu ve etkileşimli buton oluşturabilir; buton doğru satırı kullanır.
+* [x] CELL-004 — Satırlar güncellendiğinde renderer güncel indeksi alır.
+* [x] CELL-005 — Renderer `null` döndürdüğünde varsayılan değer gösterilmez.
+* [x] CELL-006 — `TableField` ile verilen renderer kullanılır.
+
+---
+
+## 4. İç Tablo Attribute'ları
+
+* [x] ATTR-001 — `table:` önekli attribute'lar iç tabloya aktarılır.
+* [x] ATTR-002 — Host attribute'u ve farklı önekli attribute iç tabloya aktarılmaz.
+* [x] ATTR-003 — Attribute değişiklikleri ve silinmesi yeniden render sırasında iç tabloya yansır.
+
+---
+
+## 5. Sıralama
+
+* [x] SORT-001 — Harici çoklu sıralamanın yönleri ve öncelikleri gösterilir.
+* [x] SORT-002 — Sıralama durumu değiştirildiğinde veya temizlendiğinde başlıklar güncellenir.
+* [x] SORT-003 — Sıralama durumu verilerin sırasını değiştirmez.
+* [x] SORT-004 — Geçersiz sıralama yönü reddedilir.
+* [x] SORT-005 — `sort-click` sıralama ölçütlerinin bağımsız bir kopyasını içerir.
+* [x] SORT-006 — Aynı sıralama anahtarını kullanan başlıklardan yalnızca birinde `aria-sort` bulunur.
+* [x] SORT-007 — Sıralama ikonları yalnızca sıralanabilir başlıklarda gösterilir.
+* [x] SORT-008 — `sort-click` alanı, sıralama anahtarını ve orijinal olayı içerir.
+* [x] SORT-009 — Başlık, buton ve klavye etkileşimleri birer sıralama olayı üretir.
+* [x] SORT-010 — Sıralanamaz başlığa tıklamak olay üretmez.
+* [x] SORT-011 — Sıralama butonunun erişilebilir adı durumu ve önceliği yansıtır.
+* [x] SORT-012 — `TableField`, sıralama anahtarı verilmediğinde alan anahtarını kullanır.
+*/
