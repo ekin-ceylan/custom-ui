@@ -260,7 +260,7 @@
     color: var(--cbx-option-color-selected);
 }
 
-:is(combo-box, .combo-box) > div[data-role='container'] > div[role='listbox'] > div[aria-selected] {
+:is(combo-box, .combo-box) > div[data-role='container'] > div[role='listbox'] > div[aria-selected='true'] {
     background: var(--cbx-option-bg-color-selected);
     color: var(--cbx-option-color-selected);
 }
@@ -271,6 +271,10 @@
     cursor: default;
     pointer-events: none;
     user-select: none;
+}
+
+:is(combo-box, .combo-box) > div[data-role='container'] div > img {
+    margin-right: 5px;
 }
 
 /* #endregion LISTBOX */

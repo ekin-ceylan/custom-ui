@@ -1,4 +1,6 @@
-import { Meta, Markdown } from '@storybook/addon-docs/blocks';
+import { Meta, Canvas, Markdown } from '@storybook/addon-docs/blocks';
+import * as ComboboxStories from '../components/select/combobox/combo-box.stories.js';
+import * as AccessibilityStories from './accessibility.stories.js';
 
 <Meta title="Kavramlar/Erişilebilirlik" />
 
@@ -8,17 +10,234 @@ import { Meta, Markdown } from '@storybook/addon-docs/blocks';
 
 Erişilebilirlik (a11y), web uygulamalarının herkes tarafından — engelli, yaşlı, farklı cihaz kullanan veya geçici kısıtlı durumda olan kullanıcılar dahil — rahatça kullanılabilmesini sağlamayı amaçlar. Doğru erişilebilirlik, hem etik hem de yasal gereklilikleri karşılar; daha geniş kullanıcı kitlesine ulaşmayı ve daha iyi kullanıcı deneyimi sunmayı mümkün kılar.
 
-**SEO ve site trafiği açısından da erişilebilirlik kritiktir:** Arama motorları erişilebilir siteleri daha yüksek puanlar, daha fazla kullanıcıya ulaşılır ve _bounce rate_ düşer. Yasal uyumluluk da erişimin engellenmemesini sağlar.
+**SEO açısından da bazı erişilebilirlik uygulamaları fayda sağlayabilir:** Semantik HTML ve açık içerik yapısı, arama motorlarının sayfayı anlamasına yardımcı olabilir. Ancak erişilebilirlik tek başına daha yüksek arama sıralaması veya daha düşük hemen çıkma oranı garanti etmez. Yasal uyumluluk da erişimin engellenmemesine katkı sağlar.
 
-## Genel Tavsiyeler
+Bu dosyadaki bilgiler temel başlangıç noktalarıdır; tek başına bir ürünün erişilebilirliğini garanti etmez.
 
-### Native (yerleşik) etkileşimli HTML elemanlarını kullanın
+## Web erişilebilirliği neden gündeme geldi?
 
-`div` gibi semantik olmayan elementlere `onClick` eklemek yerine `button`, `a`, `input` gibi tarayıcı tarafından etkileşimli olarak tanınan elementler kullanılmalıdır. Bu elementler klavye ile erişilebilir ve ekran okuyucular tarafından doğru yorumlanır.
+Web'deki bilgi ve hizmetler yaygınlaştıkça, bu içeriklere farklı engellilik durumlarında da erişilebilmesi önemli hâle geldi. Görsel içeriğin metin alternatifi olmaması, fare olmadan kullanılamayan kontroller veya anlaşılmayan form alanları; görme, işitme, hareket ya da bilişsel alanlarda engellerle karşılaşan kişilerin bilgiye ulaşmasını ve işlemlerini tamamlamasını zorlaştırabiliyordu.
 
-Eğer semantik olmayan bir element kullanılacaksa `role` ve `tabindex="0"` gibi ARIA özellikleri eklenmelidir.
+1990'ların başında World Wide Web ilk ortaya çıktığında sayfalar neredeyse tamamen düz metinlerden ve basit bağlantılardan oluşuyordu; bu nedenle o dönemin ekran okuyucuları için nispeten anlaşılırdı. Ancak görsellerin, karmaşık tablo düzenlerinin, Flash animasyonların ve yoğun JavaScript bileşenlerinin yaygınlaşmasıyla web, farkında olunmadan "sadece görebilen ve fare kullanabilen" kişiler için tasarlanan bir alana dönüştü.
+
+Bu engelleri azaltmak ve web'in farklı kullanıcılar tarafından kullanılabilmesini sağlamak amacıyla W3C, 1997'de Web Accessibility Initiative'ı (WAI) başlattı. WAI kapsamında web içeriğinin erişilebilirliği için ortak yönergeler geliştirildi; ilk Web Content Accessibility Guidelines (WCAG) 1.0, 1999'da W3C Recommendation olarak yayımlandı. ([WAI'ın başlatılması](https://www.w3.org/press-releases/1997/wai-launch/) · [WCAG 1.0](https://www.w3.org/TR/1999/WAI-WEBCONTENT-19990505/))
+
+Uzun yıllar boyunca erişilebilirlik, geliştiricilerin inisiyatifine bırakılan bir "ekstra özellik" gibi görüldü. 2006 yılında ABD'de Ulusal Körler Federasyonu'nun (NFB) Target'a karşı açtığı dava, dijital erişilebilirliğin hukuki boyutuna dikkat çeken önemli örneklerden biri oldu. Mahkeme, sitenin erişilebilir olmamasının fiziksel mağazaların ürün ve hizmetlerine eşit erişimi engellediği yönündeki iddiaların ABD Engelli Amerikalılar Yasası (ADA) kapsamında görülebileceğine karar verdi. Bu dava, dijital erişimin yalnızca teknik bir tercih değil, eşit erişimle ilgili bir konu olduğunu da gösterdi. ([Mahkeme kararı](https://www.cetient.com/case/national-federation-of-the-blind-v-target-corp-2368363))
+
+Bugün kullandığımız metin alternatifleri, klavye desteği ve anlaşılır form etiketleri gibi tavsiyeler, bu tür engelleri azaltmayı ve kullanıcıların web'deki temel görevleri tamamlayabilmesini amaçlar.
+
+### Görünmez Duvarlarla Çevrili Bir Site
+
+> Sorun kullanıcının görmemesinde değil; sitenin yalnızca **tek bir kullanım biçimi varsayılarak** inşa edilmesinde.
+
+Görme engelli bir kişi, akşam yemeği için internetten ilk kez deneyeceği bir restorandan sipariş vermek istiyor. Bilgisayarının başına oturuyor, ekran okuyucusunu açıyor ve tarayıcıda siteye giriyor. Tek amacı kimseye ihtiyaç duymadan, kendi başına siparişini tamamlamak. Ancak daha ilk saniyede bir belirsizlik başlıyor:
+
+#### Haritasız Bir Oda
+
+Sayfada anlamlı başlık seviyeleri (`<h1>`, `<h2>`) ve ana içeriği belirten `<main>` gibi semantik bölümler kullanılmadığı için kullanıcı ekran okuyucuyla sayfanın yapısını kolayca anlayamıyor. Ayrıca "Ana içeriğe atla" bağlantısı da bulunmuyor. Doğrudan menüye atlamak yerine, ekran okuyucunun sayfanın en üstündeki 40 farklı navigasyon bağlantısını, sosyal medya ikonunu ve reklam _banner_'ını tek tek okumasını dinlemek zorunda kalıyor.
+
+#### Sessiz Görseller
+
+Nihayet yemeklerin listelendiği bölüme ulaştığında, ekran okuyucu ona yemek isimleri yerine sadece "image_9281.jpg" ve "unnamed_photo.png" gibi dosya adları okuyor. Görsellere alternatif metin (alt etiketi) eklenmediği için karşısındaki yemeğin ne olduğunu, içinde ne bulunduğunu bilemiyor.
+
+#### Tuzaklanmış Klavye
+
+Bir şekilde tahmin yürüterek bir yemeği seçiyor ve klavyedeki `Tab` tuşuyla "Sepete Ekle" butonuna ulaşmaya çalışıyor. Ama o düğme gerçek bir `<button>` değil, üzerine tıklama özelliği verilmiş sıradan bir `<div>` kutusu. Klavye odağı butonun üzerinden atlayıp geçiyor; görme engelli kullanıcı orada bir buton olduğunu bile fark edemiyor. Tam o sırada ekrana "İlk Siparişinize %10 İndirim" açılır penceresi (`modal`) çıkıyor. Kullanıcı bu pencereyi kapatmak istiyor ama "Kapat" ikonuna klavyeyle ulaşılamıyor. Odak, pencerenin içinde hapsolmuş durumda.
+
+#### İsimsiz Formlar
+
+Sayfayı yenileyip güçlükle ödeme adımına geçse bile form kutucuklarının etiketleri (`<label>`) yok. Ekran okuyucu sadece "Metin alanı" diyor. O kutuya adını mı, adresini mi, yoksa kart numarasını mı yazması gerektiğini bilmiyor.
+
+Kullanıcının bu noktada hissettiği şey teknik bir arızadan duyulan rahatsızlık değil; dışlanmışlık ve çaresizlik. Teknoloji ona bağımsızlık sunması gerekirken, en basit günlük ihtiyacında bile yanındaki birinden "Şuraya benim yerime tıklar mısın?" diye yardım istemeye mecbur bırakılıyor. Sorun kullanıcının görmemesinde değil; sitenin yalnızca tek bir kullanım biçimi varsayılarak inşa edilmesinde.
+
+### Erişilebilir (a11y) Bir Sitenin Değiştirdiği Hayat
+
+Şimdi aynı senaryoyu, erişilebilirlik standartları gözetilerek geliştirilmiş bir sitede düşünelim:
+
+1. Kullanıcı siteye girdiği anda klavyeden `Tab` tuşuna bastığında ilk olarak "Ana içeriğe atla" bağlantısını duyuyor ve tek tuşla menü karmaşasını geride bırakıyor.
+
+2. Doğru kurgulanmış başlık hiyerarşisi sayesinde saniyeler içinde "Menü", "Başlangıçlar" ve "Ana Yemekler" arasında geziniyor; **zihninde sayfanın net bir haritası oluşuyor**.
+
+3. Her ürün görselinin yanında açıklayıcı alt metinleri var; butonlar ise ne işe yaradığını açıkça söylüyor ("Mercimek Çorbası - Sepete Ekle").
+
+4. Ödeme ekranında her form alanı doğru etiketlenmiş durumda. Eksik veya hatalı bir bilgi girdiğinde sayfa sadece kutucuğu kırmızıya boyamakla kalmıyor, ekran okuyucuya "Telefon numarası 10 haneli olmalıdır" şeklinde anlaşılır bir geri bildirim veriyor.
+
+Kullanıcı üç dakika içinde siparişini tamamlıyor. Bu kez hissettiği duygu **özerklik ve eşitlik**. Kendi kararını kendi vermiş, kimseye bağlı kalmadan işini halletmiş olmanın doğal rahatlığını yaşıyor. Erişilebilirlik tam olarak budur: Bir kullanıcıya "özel bir ayrıcalık" tanımak değil, önündeki yapay engelleri kaldırmaktır.
+
+## Temel Tavsiyeler
+
+### Sayfanın iskeletini anlamlı oluşturun
+
+Sayfanın ana bölgeleri için uygun semantik elemanları kullanın. `<header>`, `<nav>`, `<main>` ve `<footer>`, içeriğin yapısını belirtir ve ekran okuyucu kullanıcılarının bölgeler arasında gezinmesine yardımcı olur. `<h1>`, `<h2>` gibi başlıkları görsel boyutlarına göre değil, içeriğin mantıksal hiyerarşisine göre seçin.
+
+Örnekte "Ana içeriğe atla" bağlantısı, tekrar eden gezinme bağlantılarını geçerek `id` değeriyle işaretlenen ana içeriğe ulaşmayı sağlar:
+
+```html
+<a href="#ana-icerik">Ana içeriğe atla</a>
+
+<header>
+    <p>Örnek Restoran</p>
+    <nav aria-label="Ana gezinme">
+        <a href="#baslangiclar">Başlangıçlar</a>
+        <a href="#ana-yemekler">Ana yemekler</a>
+    </nav>
+</header>
+
+<main id="ana-icerik" tabindex="-1">
+    <h1>Menü</h1>
+    <section>
+        <h2 id="baslangiclar">Başlangıçlar</h2>
+        <p>Mercimek çorbası</p>
+    </section>
+    <section>
+        <h2 id="ana-yemekler">Ana yemekler</h2>
+        <p>Sebzeli makarna</p>
+    </section>
+</main>
+
+<footer>Örnek Restoran</footer>
+```
+
+Bağlantının `href` değeri, ana içeriğin `id` değeriyle eşleşir. `<main>` üzerindeki `tabindex="-1"`, ana içeriğin normal `Tab` sırasına eklenmeden odak alabilmesini sağlar. Örnekte bağlantı her zaman görünürdür; yalnızca odaklandığında gösteriliyorsa klavyeyle odaklanıldığında görünür olduğundan emin olun. `aria-label`, gezinme bölgesine erişilebilir bir ad verir.
+
+### Yerleşik (_native_) etkileşimli HTML elemanlarını kullanın
+
+`div` gibi semantik olmayan elementlere `onClick` eklemek yerine `button`, `a`, `input` gibi tarayıcı tarafından etkileşimli olarak tanınan elementler kullanılmalıdır. Bu elementler klavye ile erişilebilir ve ekran okuyucular tarafından doğru yorumlanır. Eylemler için `button`, gezinme için `a`, veri girişi için uygun form elemanlarını kullanın.
+
+Özel bir etkileşimli kontrol oluşturmak kaçınılmazsa yalnızca `role` veya `tabindex` eklemek yeterli değildir; klavye etkileşimini, odağı, erişilebilir adını ve durumunu da doğru şekilde sağlamanız gerekir. Örneğin, yerleşik `<select>` seçenekleri ad ve ek bilgileri özel bir düzende göstermeyi karşılamıyorsa özel bir alıcı seçici gerekebilir. Böyle bir arayüzde seçenekleri `div` ile oluşturabilirsiniz:
+
+```html
+<div role="listbox" aria-label="Alıcı seçin" tabindex="0" aria-activedescendant="recipient-1">
+    <div id="recipient-1" role="option" aria-selected="true">
+        <strong>Ayşe Yılmaz</strong>
+        <span>ayse@example.com</span>
+    </div>
+    <div id="recipient-2" role="option" aria-selected="false">
+        <strong>Deniz Kaya</strong>
+        <span>deniz@example.com</span>
+    </div>
+</div>
+```
+
+Burada `role="listbox"` ve `role="option"` özel arayüzün anlamını belirtir. `aria-label` listeye erişilebilir bir ad verir; `tabindex="0"` listeyi klavyeyle odaklanabilir yapar. Odak liste üzerinde kalır; seçenekler tek tek `Tab` sırasına eklenmez. `aria-activedescendant`, etkin seçeneğin `id` değerini işaret eder; `aria-selected` ise seçili seçeneği belirtir. Bu işaretleme tek başına etkileşim sağlamaz: JavaScript ile ok tuşlarıyla gezinmeyi ve seçeneklere tıklamayı yönetin.
+
+Klavye etkileşimi, odak yönetimi ve seçim davranışlarını içeren çalışan kapsamlı bir örnek için aşağıdaki `Combobox` bileşenini inceleyebilirsiniz.
+
+<Canvas of={ComboboxStories.NativeStory} />
+
+İhtiyacınızı yerleşik bir form elemanı karşılıyorsa onu tercih edin.
+
+### Klavye kullanımını ve görünür odağı sağlayın
+
+Etkileşimli tüm işlevler klavyeyle kullanılabilmeli ve odak sırası arayüzün akışını takip etmelidir. Klavye odağının nerede olduğunu görünür kılın; varsayılan odak göstergesini kaldırıyorsanız yerine belirgin bir gösterge sunun.
+
+Örneğin, kullanıcı `Tab` ile bir düğmeye geldiğinde odağı belirgin olmalıdır. `Tab` tuşuyla aşağıdaki düğmeye odaklanın ve kodu inceleyin.
+
+<Canvas of={AccessibilityStories.VisibleFocus} />
+
+`Tab` ve `Shift` + `Tab` ile gezinirken odak göstergesi görünür; düğme `Enter` veya `Space` ile etkinleştirilebilir. Yerleşik bir düğmeye `tabindex` eklemek gerekmez.
+
+### Form alanlarını anlaşılır hale getirin
+
+Her form alanına ne istendiğini belirten bir etiket (`label`) sağlayın ve etiketi alanla programatik olarak ilişkilendirin. Yer tutucu metin (`placeholder`) etikete alternatif değildir. Gerekli biçim veya koşulları önceden açıklayın; hataları yalnızca renkle değil, anlaşılır metinle de belirtin.
+
+Örnekte `label` üzerindeki `for` ile alanın `id` değeri eşleşerek etiketi alana bağlar ve erişilebilir adını sağlar. `type="email"` niteliği alanın e-posta olduğunu belirtir; tarayıcıya uygun klavye ve yerleşik biçim denetimi sunar. `aria-describedby`, açıklama metninin `id` değerine başvurarak bu metni alanla ilişkilendirir:
+
+```html
+<form>
+    <label for="accessibility-email">E-posta adresi (zorunlu)</label>
+    <input id="accessibility-email" name="email" type="email" required aria-describedby="accessibility-email-hint" />
+    <p id="accessibility-email-hint">Bildirimler bu adrese gönderilir.</p>
+</form>
+```
+
+`required`, alanın zorunlu olduğunu tarayıcıya ve yardımcı teknolojilere bildirir. Etiketteki “(zorunlu)” ifadesi de bu bilgiyi herkes için görünür kılar. Yer tutucu yerine görünür etiket ve açıklama kullanılması, alanın amacını anlaşılır kılar.
+
+### Bilgiyi yalnızca renkle aktarmayın
+
+Hata, başarı veya seçim gibi durumları renk dışında metin, simge ya da başka bir görsel işaretle de belirtin. Metin ve arayüz öğelerinin arka planlarıyla yeterli kontrasta sahip olmasına dikkat edin.
+
+Örnekte geçersiz alan kırmızı kenarlıkla vurgulanır; ünlem simgesi ve hata metni de bu durumu görünür kılar. `aria-invalid="true"` alanın geçersiz olduğunu belirtir; `aria-errormessage`, hata metninin `id` değerine başvurarak mesajı bu alanla ilişkilendirir. Ünlem simgesindeki `aria-hidden="true"` simgenin ekran okuyucuda tekrar edilmesini önler; hata zaten metinle verilir. `required` ve `type="email"` özniteliklerinin rolü, önceki örnekte açıklandığı gibidir:
+
+<Canvas of={AccessibilityStories.ColorAndAccessibleError} />
+
+### Görseller için uygun metin alternatifi sağlayın
+
+Bilgi taşıyan görsellerin amacını veya içeriğini açıklayan alternatif metin kullanın. Dekoratif görselleri yardımcı teknolojilerin göz ardı edebileceği şekilde işaretleyin; açıklayıcı metni görselin dosya adıyla veya gereksiz tekrarlarla doldurmayın.
+
+Örnekte denetim sonuçlarını gösteren ekran görüntüsü anlam taşıdığı için açıklayıcı bir `alt` metni alır. GitHub logosu yanındaki “GitHub” metnini tekrarladığı için `alt=""` ile dekoratif olarak işaretlenir; ekran okuyucu metni bir kez duyurur:
+
+```html
+<div class="accessibility-image-examples">
+    <img src="../assets/images/accessibility.png" alt="Storybook erişilebilirlik denetimlerinin başarılı ve başarısız sonuçlarını gösteren ekran görüntüsü." />
+    <p>
+        <img src="../assets/images/github.svg" alt="" width="20" height="20" />
+        <span>GitHub</span>
+    </p>
+</div>
+```
+
+### Erişilebilirliği elle kontrol edin
+
+Arayüzü yalnızca klavyeyle kullanarak gezinme, odak ve temel görevleri kontrol edin. Ekran okuyucu gibi yardımcı teknolojilerle de önemli akışları deneyin; otomatik kontroller tek başına tüm erişilebilirlik sorunlarını yakalayamaz.
+
+#### Kısa kontrol listesi
+
+Bu liste, yayın öncesi temel kontroller için bir başlangıç noktasıdır; tek başına erişilebilirliği garanti etmez.
+
+<ul style={{ listStyle: 'none' }}>
+    <li>
+        <label>
+            <input type="checkbox" /> Sayfa bölgeleri ve başlıklar anlamlı; ana içeriğe kolayca ulaşılabiliyor.
+        </label>
+    </li>
+    <li>
+        <label>
+            <input type="checkbox" /> Temel işlemler yalnızca klavyeyle tamamlanabiliyor ve odak görünür.
+        </label>
+    </li>
+    <li>
+        <label>
+            <input type="checkbox" /> Form alanlarının etiketleri, açıklamaları ve hata mesajları anlaşılır ve alanlarla ilişkili.
+        </label>
+    </li>
+    <li>
+        <label>
+            <input type="checkbox" /> Bilgi yalnızca renkle aktarılmıyor; metin ve kontroller yeterli kontrasta sahip.
+        </label>
+    </li>
+    <li>
+        <label>
+            <input type="checkbox" /> Anlam taşıyan görsellerin uygun metin alternatifi var.
+        </label>
+    </li>
+    <li>
+        <label>
+            <input type="checkbox" /> Önemli akışlar ekran okuyucuyla ve otomatik araçlarla kontrol edildi.
+        </label>
+    </li>
+</ul>
 
 ## Öznitelikler
+
+### ARIA öznitelikleri
+
+ARIA (_Accessible Rich Internet Applications_), elemanların adını, durumunu ve diğer elemanlarla ilişkilerini yardımcı teknolojilere açıklamak için kullanılabilir. Yerleşik HTML elemanları ihtiyacı karşılıyorsa önce onları tercih edin: ARIA tek başına klavye desteği, odak yönetimi veya etkileşim davranışı eklemez.
+
+Sık karşılaşabileceğiniz bazı öznitelikler:
+
+- `aria-activedescendant`: Odak bir kapsayıcıda kalırken etkin olan iç elemanın `id` değerini belirtir.
+- `aria-controls`: Bir kontrolü, etkilediği elemanın `id` değeriyle ilişkilendirir.
+- `aria-describedby`: Elemanı, ek açıklama içeren metnin `id` değeriyle ilişkilendirir.
+- `aria-errormessage`: Geçersiz bir alanı, görünür hata mesajının `id` değeriyle ilişkilendirir.
+- `aria-expanded`: Açılıp kapanabilen bir içeriğin mevcut durumunu belirtir; içerik değiştikçe güncellenmelidir.
+- `aria-hidden="true"`: Elemanı ve altındaki içeriği erişilebilirlik ağacından gizler; örneğin tekrarlanan dekoratif bir simgede kullanılabilir.
+- `aria-invalid`: Form alanının geçersiz durumda olduğunu belirtir.
+- `aria-label`: Görünür bir etiketin uygun olmadığı durumlarda elemana erişilebilir bir ad sağlar.
+- `aria-labelledby`: Elemanın erişilebilir adını mevcut metnin `id` değerine başvurarak oluşturur.
+- `aria-selected`: Seçilebilir bir öğenin seçili olup olmadığını belirtir.
+
+`aria-hidden="true"` içeriği görsel olarak gizlemez; odaklanabilir bir elemana veya böyle bir elemanın üst kapsayıcısına uygulanmamalıdır. `aria-label` ve `aria-labelledby` erişilebilir ad olarak görünür etiketin yerine geçebileceği için bu adın görünür metinle uyumlu olmasına dikkat edin.
 
 ### `autocomplete`
 
@@ -68,7 +287,80 @@ Daha detaylı değer listesini [mozilla.org](https://developer.mozilla.org/en-US
 - Çok nadir. Kiosk/ortak cihaz gibi senaryolarda veya “tek seferlik / geçici” alanlarda `autocomplete="off"` düşünülebilir.
 - Login / signup / ödeme gibi kritik akışlarda genelde kapatmak yerine doğru token’ı seçmek daha iyi sonuç verir.
 
+### `inputmode`
+
+`inputmode`, özellikle dokunmatik cihazlarda girilecek veriye uygun sanal klavyeyi önermek için kullanılır. Örneğin rakamlardan oluşan bir doğrulama kodu için `numeric` seçilebilir:
+
+```html
+<label for="verification-code">Doğrulama kodu</label>
+<input id="verification-code" name="verification-code" type="text" inputmode="numeric" />
+```
+
+`type="text"` kodu metin olarak tutar; `inputmode="numeric"` ise sayısal klavye için bir ipucudur. Klavye düzeni cihaza ve tarayıcıya göre değişebilir. Bu öznitelik girilen değeri doğrulamaz veya yalnızca rakam girişini zorunlu kılmaz; gerekli doğrulama ayrıca yapılmalıdır.
+
+`inputmode` değerleri:
+
+- `decimal`: Ondalık ayırıcı içeren sayısal klavye.
+- `email`: E-posta adresi girişine uygun klavye.
+- `none`: Sanal klavye gösterilmemesi için ipucu; örneğin sayfanın kendi klavyesini sunduğu durumlarda.
+- `numeric`: Rakam girişine uygun sayısal klavye.
+- `search`: Arama girişine uygun klavye.
+- `tel`: Telefon numarası girişine uygun klavye.
+- `text`: Kullanıcının diline uygun standart metin klavyesi; varsayılan değer.
+- `url`: Web adresi girişine uygun klavye.
+
+E-posta veya telefon gibi alanlarda, uygun klavyenin yanı sıra alanın anlamını ve yerleşik davranışlarını da sağlamak için sırasıyla `type="email"` veya `type="tel"` tercih edin.
+
+### `lang`
+
+`lang`, içeriğin dilini belirtir. Ekran okuyucular bu bilgiyi uygun ses ve telaffuzu seçmek için kullanabilir. Sayfanın ana dilini `<html>` üzerinde belirtin; farklı bir dildeki bölüm için o bölümün dilini ayrıca tanımlayın:
+
+```html
+<html lang="tr">
+    <body>
+        <p>Hoş geldiniz. <span lang="en">Welcome to our store.</span></p>
+    </body>
+</html>
+```
+
+Bu örnekte `tr` sayfanın ana dilini, `en` ise İngilizce metnin dilini belirtir. Dil değişikliği belirtmek, ekran okuyucunun uygun sesi desteklemesine bağlıdır.
+
+### `role`
+
+`role`, bir elemanın kullanıcı arayüzündeki görevini yardımcı teknolojilere belirtir. Örneğin, yukarıdaki özel liste örneğinde `role="listbox"` listeyi, `role="option"` ise seçenekleri tanımlar.
+
+Mümkünse uygun yerleşik HTML elemanını tercih edin: `<button>` zaten düğme rolüne ve klavye davranışına sahiptir. Özel bir elemana `role="button"` eklemek ise yalnızca rolü belirtir; odaklanma ve klavyeyle etkinleştirme gibi davranışları ayrıca sağlamanız gerekir.
+
+### `tabindex`
+
+`tabindex`, bir elemanın odaklanmasını ve klavyeyle gezinme sırasını etkiler:
+
+- `tabindex="0"`: Elemanı belgedeki sırasına göre `Tab` ile ulaşılabilir hâle getirir.
+- `tabindex="-1"`: Elemanı normal `Tab` sırasına eklemez; gerektiğinde JavaScript ile odaklanmasını sağlar. Yukarıdaki ana içeriğe atlama örneğinde de kullanılmıştır.
+- Pozitif değerler: Elemanı normal sıranın önüne alarak özel bir odak sırası oluşturur. Bakımı zor ve beklenmedik sıralara yol açabileceğinden genellikle kaçınılmalıdır.
+
+Yerleşik düğmeler ve `href` içeren bağlantılar zaten klavyeyle odaklanabilir; bunlara sırf odak alabilmeleri için `tabindex` eklemek gerekmez.
+
 ### `title`
 
-/_inputmode UX a11y mi?_/
+`title`, bir elemana ek bilgi sağlayabilir; ancak bilgi genellikle yalnızca fareyle üzerine gelindiğinde görünür ve klavye, dokunmatik cihaz veya ekran okuyucu kullanıcılarına tutarlı biçimde sunulmayabilir. Bu nedenle form etiketi ya da herkesin görmesi gereken bir açıklama için `title` kullanmak yerine görünür metin ve uygun HTML elemanlarını tercih edin.
+
+Öte yandan `<iframe>` için `title`, çerçevenin içeriğini tanımlayan erişilebilir bir ad sağlamakta kullanılabilir:
+
+```html
+<iframe src="/magaza-haritasi" title="Mağazanın konumu"></iframe>
+```
+
+`title` değerini çerçevenin amacını açıklayacak şekilde seçin.
+
 /_@storybook/addon-a11y_/
+
+## Kütüphane ile ilişkisi
+
+Kütüphanenin hedefi, bir bileşenin türünden ve durumundan kesin olarak belirlenebilen erişilebilirlik işaretlemelerini ve davranışlarını geliştiriciye bırakmadan sağlamaktır. Kullanım bağlamına bağlı kararlar ise uygulamayı geliştiren kişiye aittir. Örneğin:
+
+- **Form alanları:** `TextBox`, verilen `label` değerini alanla ilişkilendirir; doğrulama sonucunda geçersizlik durumunu ve hata mesajı ilişkisini ARIA öznitelikleriyle yansıtır. Geliştirici anlamlı bir etiket ve ihtiyaca uygun doğrulama kuralları sağlamalı, gerekli açıklamaların ve hata mesajlarının anlaşılır olduğundan emin olmalıdır.
+- **Özel seçim:** `ComboBox`, seçenekler arasında ok tuşlarıyla gezinme ve ilgili ARIA durumları gibi davranışlar sağlar. Geliştirici, bileşene anlamlı bir `label` vermeli ve seçeneklerin içeriğini kullanıcıların anlayabileceği şekilde hazırlamalıdır.
+- **Görseller:** `Image` bileşeni verilen `alt` metnini kullanır; `decorative` seçildiğinde boş `alt` üretir. Görselin bağlamına göre açıklayıcı bir metin yazmak veya gerçekten dekoratif olup olmadığına karar vermek geliştiricinin sorumluluğundadır.
+
+Sayfanın genel yapısı, odak sırası, renk kontrastı ve bileşenlerin birlikte kullanıldığı akışlar da uygulama düzeyinde değerlendirilmelidir. Kütüphane desteği tek başına erişilebilirliği garanti etmez; önemli akışları klavye ve yardımcı teknolojilerle kontrol edin.
