@@ -6,12 +6,13 @@
 // preload/lazyload
 
 import { html } from 'lit';
-import SlotCollectorMixin from '../../mixins/slot-collector-mixin';
-import { mixins } from '../../modules/mixin-utils';
 import LightComponentBase from '../../base/light-component-base.js';
 
 // bg-image - ayrı comp olabilir
-export default class Picture extends mixins(LightComponentBase, SlotCollectorMixin) {
+/**
+ * @extends {LightComponentBase}
+ */
+export default class Picture extends LightComponentBase {
     render() {
         return html`
             <picture>
