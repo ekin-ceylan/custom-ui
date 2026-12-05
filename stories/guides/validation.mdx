@@ -1,5 +1,255 @@
-import { Meta, Markdown } from '@storybook/addon-docs/blocks';
+import { Meta } from '@storybook/addon-docs/blocks';
 
-<Meta title="Guides/Validasyon" />
+<Meta title="Kılavuzlar/Validasyon" />
 
 # Validasyon
+
+Bu kılavuz, kütüphanedeki form bileşenlerinin doğrulama özelliklerini, davranışı özelleştirme noktalarını ve hata mesajlarının yerelleştirilmesini anlatır. Örneklerde bileşenlerin kaydedildiği ve ilgili JavaScript modülünün yüklendiği varsayılır.
+
+Öznitelikler ve doğrulamanın tetiklendiği anlar bileşene göre değişebilir. Özellikle genel amaçlı `TextBox` üzerinde kullanılabilen her özellik, belirli bir veri türüne özel bileşenlerde öznitelik olarak sunulmaz.
+
+## Validasyon öznitelikleri
+
+Aşağıdaki örneklerde `text-box` kullanılmıştır. Bu bileşeni kullanmadan önce bir kez kaydedin:
+
+```js
+import { TextBox, defineComponent } from 'custom-ui';
+
+defineComponent('text-box', TextBox);
+```
+
+### `required`
+
+Alan boş bırakıldığında hata oluşturur. Boolean bir özniteliktir: Zorunlu yapmak için `required` ekleyin, isteğe bağlı yapmak için kaldırın. `required="false"` yazmak özniteliği kaldırmaz.
+
+```html
+<text-box name="fullName" label="Ad soyad" required></text-box>
+```
+
+`required`, form kontrollerinde ortak bir özelliktir. Örneğin seçim bileşenlerinde de seçim yapılmasını zorunlu tutmak için kullanılır.
+
+### `minlength` ve `maxlength`
+
+Metin değerinin karakter sayısı için alt ve üst sınır belirler. `minlength`, boş olmayan değerler üzerinde kontrol edilir; boş alanı da geçersiz saymak için `required` ekleyin.
+
+```html
+<text-box name="username" label="Kullanıcı adı" required minlength="3" maxlength="20"></text-box>
+```
+
+Bu örnekte iki karakterlik bir değer çok kısadır. Yerleşik input, kullanıcı yazarken `maxlength` sınırını uygulayabilir; programatik olarak daha uzun bir değer atanırsa bileşenin doğrulaması da uzunluğu kontrol eder. `TextArea` da `minlength` ve `maxlength` sunar.
+
+### `pattern`
+
+Boş olmayan değerin tamamının belirtilen JavaScript düzenli ifadesiyle eşleşmesini gerektirir. Boş değeri de engellemek için `required` kullanın. İfade geçersizse oluşturulurken hata oluşur.
+
+```html
+<text-box name="code" label="Ürün kodu" required pattern="[A-Z]{2}-[0-9]{4}"></text-box>
+```
+
+Bu örnekte `AB-1234` kurala uyar; `AB-12` veya `AB-1234-X` uymaz. `pattern`, giriş sırasında karakterleri engellemez; değerin kabul edilip edilmediğini kontrol eder.
+
+### `min` ve `max`
+
+`TextBox` üzerinde sayısal alt ve üst sınırları belirler. Bu kontroller değeri sayıya dönüştürerek karşılaştırır; tek başlarına girilen metnin sayısal olduğunu garanti etmezler.
+
+```html
+<text-box name="quantity" label="Adet" required inputmode="numeric" pattern="[0-9]+" min="1" max="100"></text-box>
+```
+
+Burada `pattern` rakamlardan oluşan bir değer ister; `min` ve `max` ise sayısal değerin 1 ile 100 arasında olmasını kontrol eder. `inputmode`, uygun sanal klavyeyi önermeye yardımcı olur, doğrulama yapmaz.
+
+### `allow-pattern`
+
+`TextBox` gibi bu özelliği sunan metin kontrollerinde giriş ve maskeleme sırasında izin verilen karakterleri belirler. Tam değerin doğrulanması için kullanılan `pattern` ile aynı şey değildir.
+
+```html
+<text-box name="pin" label="PIN" required allow-pattern="[0-9]" pattern="[0-9]{4}" minlength="4" maxlength="4"></text-box>
+```
+
+Bu örnekte `allow-pattern` rakam dışındaki karakterleri filtreler; `pattern` ise sonucun dört rakamdan oluşmasını ister. Filtreleme klavye ve yapıştırma akışlarını etkileyebileceğinden kullanıcı deneyimini her iki durumda da test edin.
+
+### Bileşene özgü kurallar
+
+Bazı bileşenler kendi kurallarını veya ek özniteliklerini sunar. Örneğin `EmailBox` e-posta biçimini kontrol eder; `NewPasswordBox` ise parola gücü için `min-strength` kullanır. Bunları kullanmadan önce ilgili bileşenleri kaydedin:
+
+```js
+import { EmailBox, NewPasswordBox, defineComponent } from 'custom-ui';
+
+defineComponent('email-box', EmailBox);
+defineComponent('new-password-box', NewPasswordBox);
+```
+
+```html
+<email-box name="email" label="E-posta" required></email-box>
+<new-password-box name="password" label="Yeni parola" required minlength="8" min-strength="3"></new-password-box>
+```
+
+`NewPasswordBox` için güç düzeyi 0–4 arasındadır ve varsayılan minimum düzey 4'tür. `min-strength`, `minlength` ile farklı kontroller yapar. `EmailBox` üzerinde `pattern` veya `allow-pattern` özniteliğinin genel `TextBox` ile aynı şekilde yapılandırılabildiğini varsaymayın; e-posta bileşeni kendi biçim kontrolünü uygular.
+
+## Doğrulama akışı
+
+Metin kontrollerinde kullanıcı girişinden sonraki alan terk etme, doğrulamayı tetikleyebilir. Alan geçersiz olduktan sonra giriş değiştikçe tekrar kontrol edilir; etkileşimden sonra zorunlu alanın temizlenmesi veya bileşenin tamamlanmış sayılması da kontrole yol açabilir. Formun yerleşik doğrulamasından gelen `invalid` olayı da kontrolü tetikler. `TextArea` ve seçim kontrollerinin tetikleme koşulları farklı olabilir.
+
+Doğrulamayı doğrudan çalıştırmak için bileşenin `checkValidity()` metodunu kullanabilirsiniz. Metot sonucu `boolean` olarak döndürür; mesajı ve geçersizlik durumunu günceller ve `validate` olayını gönderir. Bileşenin iç kontrolünün oluşturulması için önce `updateComplete` beklenmelidir.
+
+```html
+<text-box id="username" name="username" label="Kullanıcı adı" required minlength="3"></text-box>
+<button id="check" type="button">Kontrol et</button>
+```
+
+```js
+const field = document.querySelector('#username');
+
+field.addEventListener('validate', event => {
+    console.log('Doğrulama mesajı:', event.detail.validationMessage);
+});
+
+document.querySelector('#check').addEventListener('click', async () => {
+    await field.updateComplete;
+    const valid = field.checkValidity();
+    console.log('Geçerli:', valid);
+});
+```
+
+Geçerli bir sonuçta mesaj boş veya yok olabilir. `clearValidation()` mevcut hata mesajını ve geçersizlik durumunu temizler; değeri silmez ve yeniden doğrulama yapmaz. `reset()` ise değeri başlangıç durumuna döndürür ve doğrulama durumunu temizler.
+
+Bu kontroller kullanıcıya geri bildirim sağlar; güvenlik ve veri bütünlüğü için sunucuda gerekli doğrulama ayrıca yapılmalıdır.
+
+## Doğrulamayı özelleştirme
+
+Öznitelikler yeterli olmadığında bileşenden kalıtım alıp korumalı metotları ve mesaj getter'larını özelleştirebilirsiniz. Bu yaklaşım yeni bir bileşen sınıfı oluşturmak içindir; aynı sınıfı farklı bir özel eleman adıyla ikinci kez kaydetmek yerine alt sınıfı kaydedin.
+
+### `validate(value)`
+
+`validate`, değeri kontrol eder ve hata varsa mesajı, değer geçerliyse boş bir değer döndürür. Mevcut `required`, uzunluk ve diğer üst sınıf kontrollerini korumak için önce `super.validate(value)` sonucunu değerlendirin. Değer, `autounmask` etkinse maskesiz; değilse maskeli değer olabilir.
+
+Aşağıdaki örnek, mevcut kontrollere ek olarak kullanıcı adının `admin` olmamasını ister:
+
+```js
+import { TextBox, defineComponent } from 'custom-ui';
+
+class UsernameBox extends TextBox {
+    validate(value) {
+        const baseMessage = super.validate(value);
+        if (baseMessage) return baseMessage;
+
+        if (value && value.toLowerCase() === 'admin') {
+            return 'Bu kullanıcı adı kullanılamaz.';
+        }
+
+        return '';
+    }
+}
+
+defineComponent('username-box', UsernameBox);
+```
+
+```html
+<username-box name="username" label="Kullanıcı adı" required minlength="3"></username-box>
+```
+
+`super.validate` çağrılmazsa üst sınıfın kuralları otomatik olarak uygulanmaz. Özelleştirme öncesinde seçilen bileşenin kendi `validate` davranışını da dikkate alın.
+
+### `validateLastChar(event)`
+
+Metin kontrollerinde bu metot, klavyeyle girilen bir karaktere izin verilip verilmeyeceğini belirler. `false` dönmesi ilgili tuş girişini engeller. Tek başına tam değer doğrulaması değildir: Yapıştırma, programatik değer atama ve farklı giriş yöntemleri için de nihai değeri `validate` içinde kontrol edin.
+
+```js
+import { TextBox, defineComponent } from 'custom-ui';
+
+class NoSpaceBox extends TextBox {
+    validateLastChar(event) {
+        return super.validateLastChar(event) && event.key !== ' ';
+    }
+
+    validate(value) {
+        const baseMessage = super.validate(value);
+        if (baseMessage) return baseMessage;
+        return value && /\s/.test(value) ? 'Boşluk kullanmayın.' : '';
+    }
+}
+
+defineComponent('no-space-box', NoSpaceBox);
+```
+
+```html
+<no-space-box name="code" label="Kod" required></no-space-box>
+```
+
+Bu örnekte normal boşluk tuşu engellenir; yapıştırılan veya programatik olarak atanan boşluk içeren değer ise doğrulamada reddedilir. Karakter filtreleme ve biçimlendirme farklı ihtiyaçlar olduğundan, `mask()` gibi metotları değiştirirken de yapıştırma ve imleç davranışını test edin.
+
+### Hata mesajı getter'ları
+
+Kontrolün kendisini değiştirmeden bir bileşene özel mesaj vermek için ilgili getter override edilebilir. Örneğin yalnızca bu alt sınıfın zorunlu alan mesajını değiştirmek için:
+
+```js
+import { TextBox, defineComponent } from 'custom-ui';
+
+class RequiredCodeBox extends TextBox {
+    get requiredValidationMessage() {
+        return 'Devam etmek için kodu girin.';
+    }
+}
+
+defineComponent('required-code-box', RequiredCodeBox);
+```
+
+```html
+<required-code-box name="code" label="Kod" required></required-code-box>
+```
+
+Metin kontrollerinde `minLengthValidationMessage`, `maxLengthValidationMessage`, `minValueValidationMessage`, `maxValueValidationMessage` ve `patternValidationMessage` getter'ları da ilgili kuralların mesajlarını sağlar. Sınıfa özel sabit bir mesaj yerine tüm uygulamadaki mesajları değiştirmek veya birden fazla dili desteklemek için aşağıdaki i18n yapılandırmasını kullanın.
+
+## Hata mesajları ve i18n
+
+Kütüphane Türkçe (`tr`) ve İngilizce (`en`) mesajlarla gelir. Bileşenler kendilerindeki veya en yakın üst elemandaki `lang` değerini kullanır; desteklenen bir `lang` yoksa etkin locale kullanılır. Tarayıcı dili destekleniyorsa başlangıç locale'i olarak seçilir, aksi hâlde Türkçe kullanılır.
+
+### Dili seçme
+
+```js
+import { setLocale } from 'custom-ui';
+
+setLocale('en');
+```
+
+Desteklenen bir `lang` niteliği bileşenin dil seçimini belirlediği için, örneğin sayfada `lang="tr"` varsa yalnızca `setLocale('en')` çağırmak o bileşenin dilini değiştirmez. İlgili `lang` değerini de uygulamanın dil seçimine göre yönetin.
+
+### Yerleşik mesajları değiştirme
+
+`configure`, mevcut bir locale içindeki yalnızca verilen mesajları değiştirir. Mümkünse yapılandırmayı bileşenler kullanılmadan önce yapın:
+
+```js
+import { configure } from 'custom-ui';
+
+configure({
+    messages: {
+        tr: {
+            required: label => `${label} alanını doldurun.`,
+            minlength: (label, min) => `${label} için en az ${min} karakter girin.`,
+        },
+        en: {
+            required: label => `Enter ${label}.`,
+        },
+    },
+});
+```
+
+Diğer mesajlar korunur. Ortak anahtarlar arasında `required`, `pattern`, `minlength`, `maxlength`, `min` ve `max` bulunur. Parola eşleşmesi ve gücü için sırasıyla `passwordMismatch` ve `passwordStrengthValidationMessage` kullanılır.
+
+Mesajlar doğrulama sırasında hesaplanır. Dil veya mesaj yapılandırması değiştiğinde daha önce oluşmuş hata metninin yeni dilde görünmesi gerekiyorsa ilgili alanı yeniden `checkValidity()` ile doğrulayın. Bu çağrı geçersizlik durumunu günceller ve `validate` olayı gönderir.
+
+### Yeni bir locale ekleme
+
+`registerLocale` tam bir mesaj nesnesi kaydeder; yalnızca birkaç anahtar verilmesi diğer bileşen metinlerini sağlamaz. Bir locale'i temel alarak yeni bir nesne oluşturabilirsiniz:
+
+```js
+import { getMessages, registerLocale, setLocale } from 'custom-ui';
+
+registerLocale('de', {
+    ...getMessages('en'),
+    required: label => `${label} ist erforderlich.`,
+});
+setLocale('de');
+```
+
+Bu JavaScript örneğinde yalnızca `required` Almancaya çevrilmiştir; diğer metinler İngilizce kalır. Gerçek kullanımda tüm gerekli mesajları hedef dile çevirin ve sayfadaki `lang` değerini de buna göre ayarlayın. Mevcut paket tipleri yerleşik olarak yalnızca `tr` ve `en` locale anahtarlarını tanıdığından, yeni bir locale kaydı TypeScript'te ek tip desteği gerektirir.

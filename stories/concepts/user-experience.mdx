@@ -4,120 +4,218 @@ import { Meta, Markdown } from '@storybook/addon-docs/blocks';
 
 # Kullanıcı Deneyimi (UX)
 
-Bu doküman, bileşenlerin “nasıl görünür”ünden çok **nasıl hissettirmesi gerektiğini** (davranış, geri bildirim, hata durumları, klavye akışı) tarif eder. Amaç: bileşenler arasında tutarlılık ve öngörülebilir etkileşim.
+> İyi bir kullanıcı deneyimi, yalnızca güzel görünen bir arayüz değil; kullanıcıların ne yapabileceklerini **anlayabildiği**, işlemlerini **güvenle tamamlayabildiği** ve gerektiğinde **hatalardan kurtulabildiği** bir deneyimdir.
 
-## Genel Prensipler
+Kullanıcı deneyimi (UX), bir kişinin bir ürünle etkileşimi boyunca yaşadığı deneyimin bütünüdür. Arayüzün görünümü bunun bir parçasıdır; ancak anlaşılır içerik, öngörülebilir davranışlar, erişilebilirlik, performans ve işlemler sırasında verilen geri bildirim de deneyimi etkiler.
 
-- **Öngörülebilirlik:** Aynı durum, tüm bileşenlerde aynı tepkiyi vermeli (örn. invalid state, disabled state, helper text).
-- **Hata mesajı spam’leme:** Kullanıcı yazarken sürekli hata göstermemek; hata oluştuysa düzeltme sırasında anlık geri bildirim vermek.
-- **Odak yönetimi:** Klavye ile kullanımda odak “kaybolmamalı”; açılır menülerde odak davranışı tutarlı olmalı.
-- **Erişilebilirlik:** Klavye ile tam kullanım + ekran okuyucu uyumu, UX’in parçasıdır.
-- **Boş durumlar:** “Seçenek yok”, “sonuç bulunamadı” gibi durumlar açık bir metinle anlatılmalı.
+Frontend geliştirmede her karar kullanıcının yolculuğuna dokunabilir: Bir formun ne istediğini açıklaması, kaydetme işleminin sonucunu bildirmesi veya bir hata oluştuğunda kullanıcıya nasıl devam edeceğini göstermesi gibi. Amaç, kullanıcıyı arayüzün nasıl çalıştığını çözmeye zorlamak yerine, yapmak istediği işe odaklanmasını sağlamaktır.
 
-## Validasyon Davranışı (Form Alanları)
+Bu doküman, frontend uygulamalarında kullanıcı deneyimini iyileştirmek için genel yaklaşımları ve örnekleri ele alır; kütüphanenin bu deneyime nasıl katkı sağlayabileceğine de değinir. Öneriler her ürün ve kullanıcı için tek bir doğru çözüm sunmaz: Kararlar kullanım bağlamı göz önünde bulundurularak değerlendirilmeli ve gerçek kullanıcılarla test edilmelidir.
 
-### Ne zaman validate edilir?
+## Kullanıcı deneyimi neden önemlidir?
 
-Hedef davranış:
+> UX açısından başarılı sayfadalarda kullanıcı, tahmin yürütmek yerine görevine odaklanabilir.
 
-1. **İlk etkileşim sırasında (typing)**
-    - Kullanıcı yazarken _varsayılan olarak_ hata mesajı gösterilmez (agresif validasyon yok).
-2. **Kullanıcı alanı terk ettiğinde (blur / submit)**
-    - Validasyon çalışır; invalid ise hata mesajı gösterilir.
-3. **Alan bir kez invalid olduktan sonra**
-    - Kullanıcı düzeltme yaparken **her input’ta** validasyon tekrar çalışır ve mesaj güncellenir.
-    - Alan tekrar valid olduğunda hata durumu kalkar.
+Kullanıcılar bir sayfaya arayüzü incelemek için değil, bir işi tamamlamak için gelir. Ne yapacaklarını anlamak, verdikleri bilgilerin kabul edilip edilmediğini görmek veya bir hatayı düzeltmek zorlaştığında, basit bir işlem bile yorucu hâle gelebilir. Aynı işlem, açık yönlendirmeler ve zamanında verilen geri bildirimle daha anlaşılır ve güven verici olabilir.
 
-Bu yaklaşım:
+Bir kullanıcının bir etkinliğe kayıt yaptırmak istediğini düşünelim. Adını ve e-posta adresini girip başvurusunu göndermesi gerekiyor. Aynı görevi iki farklı sayfada deneyelim.
 
-- Yazma esnasında “kırmızı hata” gürültüsünü azaltır.
-- Kullanıcı düzeltme yaparken hızlı geri bildirim sağlar.
+### Belirsizliklerle dolu bir kayıt sayfası
 
-### Hata mesajı dili
+Kullanıcı sayfayı açtığında karşısında birden fazla düğme görüyor; hangisinin kaydı başlatacağını anlamak için **metinleri tek tek incelemesi gerekiyor**. Formu bulduğunda bazı alanlarda yalnızca "kullanıcı yazmaya başlayınca kaybolan" yer tutucu metinler var. Bir alanın ne istediğini hatırlamak için girdisini silmek zorunda kalıyor.
 
-- Net, kısa, eyleme dönük olmalı.
-- Tercihen: “Ne yanlış?” + “Ne bekleniyor?”
-- Örnek:
-    - “Plaka geçersiz. Örnek format: 34 ABC 123”
-    - “Bu alan zorunludur.”
+Bilgilerini girip gönder düğmesine bastığında sayfa yalnızca hatalı alanları kırmızıya boyuyor. Ne yanlış olduğunu ya da nasıl düzelteceğini açıklamıyor. E-posta adresindeki yazım hatasını bulup düzelttikten sonra tekrar gönderiyor; düğme bir süre tepkisiz kalıyor ve herhangi bir sonuç mesajı görünmüyor.
 
-### Submit davranışı
+Kullanıcı başvurunun ulaşıp ulaşmadığından emin olamıyor. Tekrar basarsa iki kez kayıt yaptırmaktan, sayfadan ayrılırsa işlemin yarıda kalmasından endişe ediyor. Sorun yalnızca sayfanın görünümü değil; kullanıcının her adımda ne olduğunu ve ne yapması gerektiğini anlamakta zorlanması.
 
-- Submit anında invalid alan(lar) belirginleşir.
-- İlk invalid alana odaklanmak (veya en azından görünür kılmak) tercih edilir.
+### Anlaşılır ve öngörülebilir bir kayıt sayfası
 
-## Mikro Etkileşimler
+Aynı kullanıcı bu kez
+- kayıt işlemini açıkça belirten bir düğmeyle karşılaşıyor,
+- formdaki alanların görünür etiketleri var,
+- gerekli bilgiler ve varsa biçim beklentileri girişten önce açıklanıyor,
+- kullanıcı yazarken etiketler görünür kalıyor,
+- hata yaptığında, ilgili alanın yanında neyi düzeltmesi gerektiğini anlatan bir mesaj görüyor
 
-### Emek İlüzyonu
+Bilgilerini düzelttikten sonra gönder düğmesine bastığında işlemin sürdüğü kendisine bildiriliyor. İşlem tamamlandığında da başvurusunun alındığını ve varsa sonraki adımı açıklayan bir mesajla karşılaşıyor. Gönderim başarısız olursa ne olduğunu ve nasıl tekrar deneyebileceğini öğreniyor.
 
-## Input Mask / Formatlama (örn. PlateBox)
+Bu sayfada kullanıcı tahmin yürütmek yerine görevine odaklanabiliyor. Açık yönlendirme, anlaşılır hata mesajları ve işlem durumu hakkındaki geri bildirim, kullanıcının süreci anlamasına ve güvenle tamamlamasına yardımcı oluyor.
 
-- Kullanıcı yazarken **karakter ekleme/formatlama** tahmin edilebilir olmalı.
-- Otomatik formatlama (boşluk ekleme, büyük harfe çevirme) kullanıcıyı şaşırtmamalı:
-    - **Caret (imleç) pozisyonu** mümkün olduğunca korunmalı.
-    - Kopyala-yapıştır akışında formatlama tutarlı çalışmalı.
-- Formatlama ayrı, validasyon ayrı ele alınmalı:
-    - Mask “görüntü” düzenler.
-    - Validasyon “kabul edilebilir mi?” sorusunu yanıtlar.
+## Temel UX Prensipleri
 
-## Yardımcı Metin, Hata Metni, Başlık (Label)
+Kullanıcı deneyimi geniş bir alan olsa da, arayüzle etkileşimi değerlendirirken yararlanabileceğimiz yerleşik prensipler vardır. Aşağıdaki ilkelerin bir kısmı Jakob Nielsen'in [10 kullanılabilirlik sezgiseline](https://www.nngroup.com/articles/ten-usability-heuristics/) dayanır; öngörülebilirlik ve erişilebilirlik için [Web İçeriği Erişilebilirlik Yönergeleri'nden (WCAG)](https://www.w3.org/TR/WCAG22/) de yararlanılmıştır. Bu ilkeler, her duruma aynı şekilde uygulanacak kesin kurallar değil, tasarım kararlarını değerlendirmek için genel yol göstericilerdir.
 
-- `label` kullanıcıya “bu alan nedir?”i söyler.
-- Helper text “nasıl doldururum?”u söyler.
-- Error text “neden olmadı?”yı söyler.
-- Hata mesajı görünürken helper text:
-    - Ya gizlenir,
-    - Ya da ikisi birlikte gösterilecekse hiyerarşi net olmalı (error öncelikli).
+### Sistemin durumunu görünür kılma
 
-## Disabled / Readonly / Required
+Kullanıcı yaptığı işlemin sonucunu veya hâlâ devam edip etmediğini anlayabilmelidir. Uygun zamanda verilen geri bildirim, kullanıcının beklemesi mi yoksa başka bir adım atması mı gerektiğini anlamasına yardımcı olur.
 
-- **disabled:** etkileşim yok, odak almamalı, form submit’inde değer gönderimi beklentisi net olmalı.
-- **readonly:** odak alabilir ama değiştirilemez (tasarım gereği kullanılacaksa davranışı tutarlı olmalı).
-- **required:** kullanıcıya erken “zorunlu” sinyali (örn. label yanında) verilebilir; hata ise blur/submit’te.
+Örneğin bir dosya yüklenirken ilerleme durumu gösterilebilir; yükleme tamamlandığında veya başarısız olduğunda sonuç açıkça bildirilebilir.
 
-## Clear (Temizle) Davranışı
+### Sistem ile gerçek dünya arasında uyum
 
-- Clear butonu yalnızca anlamlı olduğunda görünmeli (seçim/değer varsa).
-- Clear sonrası:
-    - Odak kaybolmamalı (bileşen/trigger üzerinde kalmalı).
-    - Eğer alan required ise “temizle”nin görünürlüğü/izin verilebilirliği net olmalı (bazı bileşenlerde kapatılabilir).
+Arayüzün dili ve bilgi sırası, sistemi geliştirenlerin iç terminolojisine değil, kullanıcıların aşina olduğu kavramlara dayanmalıdır. Bir ekibin anlaşılır bulduğu ifade, ürünün kullanıcıları için aynı anlamı taşımayabilir.
 
-## Select / ComboBox Davranışı (Kısa Kılavuz)
+Örneğin bir alışveriş sayfasında “Siparişiniz alındı” ifadesi, kullanıcıya iç sistemdeki bir durum kodunu göstermekten daha anlamlıdır.
 
-- Az seçenek: `select-box`
-- Çok seçenek / arama ihtiyacı: `combo-box`
-- “Seçenek yok” durumunda:
-    - Kullanıcıya net mesaj: `no-options-label` benzeri.
-- Filtreleme:
-    - Kullanıcı yazdıkça sonuç güncellenir.
-    - Sonuç yoksa “Sonuç bulunamadı” benzeri durum gösterilir.
+### Kullanıcı kontrolü ve özgürlüğü
 
-## Klavye ile Kullanım (Genel)
+Kullanıcılar yanlışlıkla bir işlem başlatabilir veya kararlarını değiştirebilir. İşlemden çıkmak, iptal etmek ya da mümkün olduğunda yapılan bir değişikliği geri almak için açık yollar sunulması kontrol hissini destekler.
 
-- `Tab` sırası mantıklı olmalı (label → input/trigger → varsa clear).
-- Açılır menülerde:
-    - `ArrowUp/ArrowDown` gezinme
-    - `Enter` seçim
-    - `Escape` kapatma
-    - “Native davranış” gibi alternatif modlar varsa açıkça dokümante edilmeli.
+Örneğin bir düzenleme penceresinde kaydetmenin yanında, değişikliklerden vazgeçip pencereyi kapatmaya yönelik anlaşılır bir seçenek bulunabilir.
 
-## Boş / Yükleniyor / Hata Durumları
+### Öngörülebilirlik, tutarlılık ve standartlar
 
-- Boş durum: kullanıcı “ne yapmalı?”yı anlayabilmeli.
-- Yükleniyor: etkileşim kilitleniyorsa nedenini hissettirmeli (spinner/skeleton).
-- Async hata: tekrar dene aksiyonu veya açıklayıcı mesaj.
+Kullanıcı, bir eylemin ne yapacağını ve arayüzün nasıl tepki vereceğini önceki deneyimlerine dayanarak tahmin edebilmelidir. Aynı anlama gelen eylem ve durumların ürün içinde benzer biçimde sunulması ve platformun yaygın kullanım biçimlerinin gözetilmesi bu beklentiyi destekler. Tutarlılık, öngörülebilirliğe katkı sağlar; ancak tek başına yeterli değildir: Tutarlı bir davranış da kullanıcı için beklenmedik olabilir.
 
-## Metin, Dil ve Lokalizasyon
+Örneğin aynı türdeki değişiklikleri kaydetmek için farklı ekranlarda tutarlı bir ifade seçilebilir; bir alana yalnızca odaklanmak ise beklenmedik bir sayfa geçişi başlatmamalıdır. Öngörülebilirlik, [WCAG'de de bir yönerge](https://www.w3.org/TR/WCAG22/#predictable) olarak ele alınır.
 
-- Metinler kısa, tutarlı, yerelleştirilebilir olmalı.
-- Büyük/küçük harf dönüşümleri (örn. `tr-TR`) bilinçli uygulanmalı.
-- Tarih/sayı formatları locale’a saygılı olmalı.
+### Erişilebilirlik
 
-## Test Edilecek UX Senaryoları (Checklist)
+İyi bir deneyim, kullanıcıların arayüze yalnızca tek bir cihazla veya tek bir etkileşim biçimiyle eriştiğini varsaymamalıdır. Farklı yeteneklere, ihtiyaçlara ve kullanım koşullarına sahip kişilerin içerikleri algılayabilmesi, arayüzü kullanabilmesi ve görevlerini tamamlayabilmesi gözetilmelidir.
 
-- Yazma / silme / yapıştırma
-- İmleç (caret) hareketi ve seçili alanla yazma
-- Blur/submit sonrası validasyon
-- Invalid → düzeltme akışında anlık validasyon
-- Klavye ile tam kullanım
-- Ekran okuyucu ile temel anonslar (label, error, expanded/collapsed)
+Örneğin yalnızca fareyle kullanılabilen bir işlem, klavye veya yardımcı teknoloji kullanan kişiler için engel oluşturabilir. Temel yaklaşımlar ve örnekler için [Erişilebilirlik](./accessibility.mdx) dokümanına bakabilirsiniz.
+
+### Hataları önleme
+
+Bir hatayı açıklamak önemlidir; ancak hataya yol açabilecek belirsizliği veya koşulları önceden azaltmak daha da yararlı olabilir. Özellikle sonuçları ciddi veya geri alınması zor işlemlerde önleyici tasarım önem kazanır.
+
+Örneğin geri alınamayan bir kaydı silmeden önce kullanıcıya hangi kaydın silineceği gösterilebilir ve işlem için onayı istenebilir.
+
+### Hatırlamak yerine tanımayı destekleme
+
+Kullanıcının ihtiyaç duyduğu bilgiyi arayüzde görebilmesi veya kolayca bulabilmesi, önceki bir adımdaki bilgiyi aklında tutma yükünü azaltır.
+
+Örneğin form alanının etiketi, kullanıcı yazmaya başladıktan sonra da görünür kalırsa alanın ne için olduğunu hatırlamak kolaylaşır.
+
+### Kullanımda esneklik ve verimlilik
+
+Farklı deneyim seviyelerindeki kullanıcılar aynı görevi farklı şekillerde tamamlamak isteyebilir. Temel yolu anlaşılır tutarken sık kullanılan işlemler için alternatifler sunmak, deneyimli kullanıcıların işini hızlandırabilir.
+
+Örneğin sık kullanılan bir eylem hem görünür bir düğmeyle hem de öğrenildiğinde kullanılabilecek bir klavye kısayoluyla sunulabilir.
+
+### Estetik ve sade tasarım
+
+Bir arayüzde gereksiz bilgiler veya dikkat çekici öğeler çoğaldığında, kullanıcının o anda ihtiyaç duyduğu bilgiyi fark etmesi zorlaşabilir. Sadelik, gerekli açıklamaları kaldırmak değil; içeriği ve görsel vurguları kullanıcının amacı etrafında düzenlemektir.
+
+Örneğin bir ödeme ekranında sipariş tutarı ve ödeme adımı, işlemle ilgisiz duyurular arasında kaybolmamalıdır.
+
+### Hataları anlama ve hatalardan kurtulma
+
+Hata oluştuğunda kullanıcı yalnızca bir sorun yaşandığını değil, sorunun ne olduğunu ve mümkünse nasıl devam edebileceğini de anlamalıdır. Anlaşılır bir mesaj, kullanıcıyı teknik ayrıntıları çözmek zorunda bırakmaz.
+
+Örneğin “Hata oluştu” yerine, “E-posta adresini kontrol edip tekrar deneyin” gibi soruna uygun ve düzeltmeye yardımcı bir mesaj gösterilebilir.
+
+### Yardım ve dokümantasyon
+
+Arayüz mümkün olduğunca kendi başına anlaşılır olsa da bazı görevler ek açıklama gerektirebilir. Yardımın ihtiyaç duyulan yerde bulunabilmesi ve kullanıcının görevine yönelik olması önemlidir.
+
+Örneğin bir ödeme alanının yanında, güvenlik kodunun kartın neresinde bulunduğunu açıklayan kısa bir yardım sunulabilir.
+
+Bu prensipler, ayrıntılı bir erişilebilirlik değerlendirmesinin veya gerçek kullanıcılarla yapılan testlerin yerine geçmez. Kullanıcıların ihtiyaçları ve kullanım bağlamı göz önünde bulundurularak birlikte değerlendirilmelidir.
+
+## Temel Tavsiyeler
+
+Bu bölüm, önceki prensiplerin frontend geliştirme sırasında nasıl uygulanabileceğine dair öneriler ve örnekler sunar. Her öneriyi kullanıcının ihtiyaçlarına, göreve ve uygulamanın bağlamına göre değerlendirmek gerekir.
+
+### Eylemleri ve içeriği anlaşılır kılın
+
+Düğme ve bağlantı metinleri, kullanıcının ne yapacağını ve mümkün olduğunda sonrasında ne olacağını anlatmalıdır. Örneğin bir formun sonunda “Devam” yerine “Başvuruyu gönder” ifadesi daha açıklayıcı olabilir. Görsel hiyerarşiyi de kullanıcının o anda ihtiyaç duyduğu bilgi ve eylemler kolayca fark edilecek şekilde düzenleyin.
+
+Kısa ve tutarlı bir dil kullanın; teknik terimler yerine kullanıcıların aşina olduğu ifadeleri tercih edin. Tarih, sayı ve büyük/küçük harf dönüşümleri gibi dil ve bölgeye bağlı gösterimleri hedef kullanıcıların bağlamına göre değerlendirin.
+
+Örneğin:
+
+- Bir kaydı kalıcı olarak silecek düğmeye “Tamam” yerine “Kaydı sil” yazın.
+- Aynı işlemi farklı ekranlarda “Kaydet”, “Onayla” ve “Uygula” gibi farklı adlarla sunmadan önce, bu eylemlerin gerçekten farklı olup olmadığını değerlendirin.
+- Tarih ve tutarları kullanıcının bulunduğu bağlamda anlaşılır biçimde gösterin; örneğin gün ve ayın karışabileceği bir tarihte ay adını kullanın.
+
+### Gezinmeyi ve kullanıcının konumunu anlaşılır kılın
+
+Kullanıcı bulunduğu sayfayı, nereye gidebileceğini ve gerektiğinde nasıl geri döneceğini anlayabilmelidir. Gezinme bağlantılarını tutarlı konumlarda sunun ve geçerli bölümü yalnızca renkle değil, metin veya başka bir işaretle de belirtin.
+
+Çok adımlı bir işlemde mevcut adımı ve sonraki adımları gösterin; örneğin “2 / 3: Teslimat bilgileri”. Kullanıcının önceki adıma dönmesine izin veriliyorsa girdiği bilgilerin korunup korunmadığını kontrol edin ve kaybolacak bilgiler konusunda önceden bilgilendirin.
+
+### Formları anlaşılır ve hataları düzeltilebilir kılın
+
+Her alanın görünür bir etiketi olsun. Etiket alanın ne olduğunu, yardımcı metin nasıl doldurulacağını, hata mesajı ise neyin yanlış olduğunu ve mümkünse nasıl düzeltileceğini anlatır. Zorunlu alanları ve önemli biçim koşullarını kullanıcı hata yapmadan önce belirtin. Yardımcı metin ve hata birlikte gösteriliyorsa ikisinin de okunabilir olmasına ve hatanın kolayca fark edilmesine dikkat edin.
+
+Örneğin “Telefon numarası (zorunlu)” etiketinin altında beklenen biçimi açıklayabilirsiniz. `placeholder` yazı girildiğinde kaybolabileceğinden etiketin veya sürekli ihtiyaç duyulan açıklamanın yerine kullanılmamalıdır.
+
+Hata mesajının zamanlamasını göreve göre seçin. Kullanıcı henüz yazmayı tamamlamamışken geçersizlik göstermek rahatsız edici olabilir. Birçok alan için şu akış uygun bir başlangıçtır:
+
+1. Kullanıcı e-posta adresini yazarken, adres henüz tamamlanmadı diye hata göstermeyin.
+2. Kullanıcı alanı terk ettiğinde veya formu gönderdiğinde değer hatalıysa alanın yanında neyin düzeltilmesi gerektiğini belirtin.
+3. Kullanıcı hatayı düzeltirken geri bildirimi güncelleyin; değer geçerli olduğunda hata durumunu kaldırın.
+
+Bu akış her alan için zorunlu değildir. Örneğin parola koşulları, hata mesajı gibi sunulmadan, kullanıcı yazarken hangi koşulların karşılandığını gösterebilir.
+
+Form gönderildiğinde hatalı alanları yalnızca renkle değil, metinle de belirginleştirin. Kullanıcının hatalara ulaşması için bir yol sunun: Örneğin formun başında alanlara bağlantı veren bir hata özeti gösterilebilir veya bağlama uygun olduğunda ilk hatalı alana odaklanılabilir. “Geçersiz değer” yerine “E-posta adresini kontrol edin” gibi düzeltmeye yardımcı bir mesaj kullanın; gerekli biçim bilgisi varsa onu da belirtin.
+
+### Girişleri ve kontrollerin durumlarını öngörülebilir tutun
+
+Otomatik biçimlendirme kullanıcının işini kolaylaştırmalı, girdisini düzenlemesini zorlaştırmamalıdır. Yazma, silme ve yapıştırma sırasında davranışı kontrol edin; mümkün olduğunda imleç ve seçili metin konumunu koruyun. Biçimlendirme ile doğrulama farklı işlerdir: Bir değerin biçimlendirilmiş olması, kabul edilebilir olduğu anlamına gelmez.
+
+Örneğin telefon numarasına boşluk ekleyen bir alanda, kullanıcı numaranın ortasındaki bir rakamı değiştirdiğinde imlecin sürekli sona atlamadığını kontrol edin. Biçimli ve biçimsiz bir değerin yapıştırılması, seçili kısmın değiştirilmesi ve silinmesi de denenmelidir.
+
+Kontrol durumlarını seçerken davranış farklarını gözetin:
+
+- **Zorunlu:** Alanın zorunlu olduğunu girişten önce belirtin; boş bırakılırsa ne yapılması gerektiğini açıklayın.
+- **Devre dışı:** Neden kullanılamadığını ve mümkünse nasıl kullanılabilir hâle geleceğini açıklayın. Yerleşik `disabled` form kontrolleri odak almaz ve form verisine dahil edilmez.
+- **Salt okunur:** Değerin görülebileceği ancak değiştirilemeyeceği durumlarda kullanın. `readonly` destekleyen yerleşik kontroller odak alabilir ve değerleri form verisine dahil edilir; bu davranışı kullandığınız kontrol için doğrulayın.
+
+Seçili değeri açıkça gösterin ve temizleme düğmesini, değeri temizlemek anlamlı olduğunda sunun. Temizleme sonrası odağın kaybolmamasına dikkat edin. Zorunlu bir alanda temizlemenin mümkün olup olmayacağını ve temizleme sonrası doğrulamanın ne zaman çalışacağını bağlama göre belirleyin.
+
+Seçim kontrollerinde seçeneklerin ne anlama geldiği kolayca anlaşılmalıdır. Aranabilir bir listede “Henüz seçenek yok” ile “Aramanızla eşleşen sonuç bulunamadı” farklı durumlardır; uygun mesajı gösterin. Çok sayıda seçenek varsa aramanın yararlı olup olmadığını, seçenek sayısının yanı sıra kullanıcıların seçim yapma biçimine göre değerlendirin.
+
+### İşlem durumunu ve sonucunu bildirin
+
+Yükleme, kaydetme veya gönderme gibi işlemlerde kullanıcının ne olduğunu anlamasına yardımcı olun. Örneğin “Başvuru gönderiliyor” mesajını işlem sürerken, “Başvurunuz alındı” mesajını ise yalnızca başarı doğrulandığında gösterin. Hata durumunda “Başvuru gönderilemedi. Tekrar deneyin” gibi bir açıklama ve uygunsa yeniden deneme seçeneği sunun.
+
+Kullanıcı beklerken hangi işlemlerin kullanılabilir olduğu anlaşılır olmalıdır. Tekrar gönderim sorun yaratabilecekse bekleme sırasında düğmenin durumunu yönetin ve neden beklenmesi gerektiğini açıklayın; uygulamanın aynı işlemin birden çok kez gerçekleşmesini nasıl önleyeceğini de ayrıca değerlendirin.
+
+Boş durumları sessizce boş bir alan olarak bırakmayın. Örneğin “Henüz kayıt yok” mesajına kayıt oluşturma seçeneği; “Sonuç bulunamadı” mesajına ise arama terimini değiştirme önerisi eşlik edebilir.
+
+Düğmenin basıldığını göstermesi gibi küçük geri bildirimler de kullanıcıya yardımcı olur. Ancak gösterilen durum gerçek işlemi yansıtmalıdır; yalnızca daha fazla iş yapıldığı izlenimi vermek için kullanıcıyı bekletmek güveni ve deneyimi zedeleyebilir.
+
+### Kullanıcıya kontrol sağlayın
+
+Kullanıcıların bir işlemden vazgeçmesini veya mümkünse yaptıkları değişikliği geri almasını kolaylaştırın. Geri alınamayan veya önemli sonuçları olan işlemlerde ne olacağını açıklayıp gerektiğinde onay isteyin; her küçük eylem için onay istemek ise akışı gereksiz yere zorlaştırabilir.
+
+Örneğin düzenleme penceresinde “İptal” seçeneği sunun; kaydedilmemiş değişiklikler kaybolacaksa kullanıcıyı bilgilendirin. Bir kaydı silerken hangi kaydın etkileneceğini ve işlemin geri alınıp alınamayacağını belirtin.
+
+### Farklı kullanım biçimlerini destekleyin
+
+Önemli görevleri yalnızca fare kullanıldığında değil, klavye ve dokunmatik ekranla da tamamlanabilecek şekilde tasarlayın. Klavye odağı görünür ve sırası mantıklı olmalıdır. Açılır pencere veya menü kapandığında kullanıcı akışa devam edebilmelidir; örneğin odağı pencereyi açan düğmeye döndürmek uygun olabilir.
+
+Sayfayı `Tab` ve `Shift` + `Tab` ile gezerek odağın nerede olduğunu ve kontrollere mantıklı bir sırayla ulaşılıp ulaşılmadığını kontrol edin. Etiketin kendisi normalde ayrı bir `Tab` durağı değildir. Özel bir açılır seçim kontrolünde, kullanılan etkileşim desenine uygun olarak ok tuşlarıyla gezinme, seçim ve `Escape` ile kapatma davranışlarını deneyin; yerleşik kontrollerde tarayıcının davranışını da dikkate alın.
+
+İçeriğin farklı ekran boyutlarında okunabilir, kontrollerin de kullanılabilir kaldığını kontrol edin. Dokunmatik ekranda birbirine yakın küçük düğmelerin yanlışlıkla seçilip seçilmediğini deneyin. Erişilebilirlik ve klavye davranışları hakkında daha fazla bilgi için [Erişilebilirlik](./accessibility.mdx) dokümanına bakabilirsiniz.
+
+### Gerçek kullanıcılarla test edin
+
+Tasarım ekibi için açık olan bir akış, kullanıcılar için aynı derecede anlaşılır olmayabilir. Temel görevleri hedef kullanıcılarla ve farklı kullanım koşullarında deneyerek nerede zorlandıklarını gözlemleyin. Otomatik kontroller yararlıdır; ancak kullanıcı deneyimini tek başlarına değerlendiremezler.
+
+## Kısa kontrol listesi
+
+Bu liste, temel akışları gözden geçirmek için bir başlangıçtır; kullanıcı testlerinin veya kapsamlı erişilebilirlik değerlendirmesinin yerine geçmez.
+
+- Sayfanın amacı ve temel eylemler kolayca anlaşılıyor.
+- Kullanıcı bulunduğu yeri ve nasıl geri döneceğini anlayabiliyor; çok adımlı işlemlerde ilerleme açık.
+- Form etiketleri, zorunlu alanlar ve beklenen bilgiler açık.
+- Alanı terk etme ve gönderme sonrasında hatalar anlaşılır; düzeltme sırasında geri bildirim güncelleniyor.
+- Yazma, silme, yapıştırma ve seçili metni değiştirme sırasında biçimlendirme ve imleç davranışı kontrol edildi.
+- Seçim ve temizleme işlemlerinden sonra değer ve odak beklenen durumda.
+- Yükleme, başarı, hata ve boş durumlarda kullanıcı ne olduğunu ve nasıl devam edeceğini biliyor.
+- Önemli işlemlerde iptal veya uygun olduğunda geri alma yolu bulunuyor.
+- Temel görevler farklı ekran boyutlarında ve yalnızca klavyeyle tamamlanabiliyor; açılır kontrollerde gezinme ve kapatma denenmiş, odak görünür.
+- Önemli akışlarda ekran okuyucuyla etiket, hata ve kontrol durumları; gerçek kullanıcılarla da görevlerin tamamlanması değerlendiriliyor.
+
+## Kütüphane ile ilişkisi
+
+Kütüphane, uygulamada kullanılabilecek ortak kontroller ve bazı davranışlar sunar. Ancak kullanıcıya hangi bilginin gösterileceği, akışın nasıl düzenleneceği ve bağlama uygun geri bildirimin nasıl verileceği uygulamanın sorumluluğundadır.
+
+- **Form alanları:** Alanlara anlamlı etiketler ve ihtiyaca uygun doğrulama kuralları sağlamak uygulamayı geliştiren kişinin sorumluluğundadır. Alanların birlikte kullanıldığı form akışı ve hata mesajları da kullanıcı açısından değerlendirilmelidir.
+- **Seçim:** `SelectBox` ve arama desteği sunan `ComboBox` farklı seçim ihtiyaçlarında kullanılabilir. Uygun kontrolü seçerken yalnızca seçenek sayısını değil, kullanıcının arama ihtiyacını ve görevin bağlamını da değerlendirin.
+- **Biçimlendirme:** `PlateBox` plaka girişini biçimlendirir ve uygun olmayan karakterleri sınırlar. Buna rağmen uygulama, kullanıcının beklenen değeri anlamasını ve hata durumunda nasıl devam edeceğini sağlamalıdır.
+
+Bileşenleri tek tek kontrol etmek yeterli değildir; sayfanın tamamını ve bileşenlerin birlikte kullanıldığı görevleri de test edin.
