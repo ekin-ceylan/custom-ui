@@ -1,4 +1,5 @@
-import { Meta } from '@storybook/addon-docs/blocks';
+import { Meta, Canvas } from '@storybook/addon-docs/blocks';
+import * as ValidationStories from './validation.stories.js';
 
 <Meta title="Kılavuzlar/Validasyon" />
 
@@ -22,6 +23,10 @@ defineComponent('text-box', TextBox);
 
 Alan boş bırakıldığında hata oluşturur. Boolean bir özniteliktir: Zorunlu yapmak için `required` ekleyin, isteğe bağlı yapmak için kaldırın. `required="false"` yazmak özniteliği kaldırmaz.
 
+Örnekte alanı boş bırakıp **Gönder** düğmesine tıklayın. Hata mesajı gösterilir; geçerli bir değer girdikten sonra tekrar göndererek hatanın temizlendiğini gözlemleyin.
+
+<Canvas of={ValidationStories.Required} />
+
 ```html
 <text-box name="fullName" label="Ad soyad" required></text-box>
 ```
@@ -38,6 +43,10 @@ Metin değerinin karakter sayısı için alt ve üst sınır belirler. `minlengt
 
 Bu örnekte iki karakterlik bir değer çok kısadır. Yerleşik input, kullanıcı yazarken `maxlength` sınırını uygulayabilir; programatik olarak daha uzun bir değer atanırsa bileşenin doğrulaması da uzunluğu kontrol eder. `TextArea` da `minlength` ve `maxlength` sunar.
 
+Örnekte iki karakter girip alanı terk edin; ardından üçüncü karakteri ekleyerek mesajın temizlendiğini görün. `maxlength` sınırını görmek için 20 karakterden uzun metin yazmayı deneyin.
+
+<Canvas of={ValidationStories.Length} />
+
 ### `pattern`
 
 Boş olmayan değerin tamamının belirtilen JavaScript düzenli ifadesiyle eşleşmesini gerektirir. Boş değeri de engellemek için `required` kullanın. İfade geçersizse oluşturulurken hata oluşur.
@@ -47,6 +56,10 @@ Boş olmayan değerin tamamının belirtilen JavaScript düzenli ifadesiyle eşl
 ```
 
 Bu örnekte `AB-1234` kurala uyar; `AB-12` veya `AB-1234-X` uymaz. `pattern`, giriş sırasında karakterleri engellemez; değerin kabul edilip edilmediğini kontrol eder.
+
+Örnekte `AB-12` girip alanı terk edin, sonra değeri `AB-1234` olarak düzeltin.
+
+<Canvas of={ValidationStories.Pattern} />
 
 ### `min` ve `max`
 
@@ -68,6 +81,12 @@ Burada `pattern` rakamlardan oluşan bir değer ister; `min` ve `max` ise sayıs
 
 Bu örnekte `allow-pattern` rakam dışındaki karakterleri filtreler; `pattern` ise sonucun dört rakamdan oluşmasını ister. Filtreleme klavye ve yapıştırma akışlarını etkileyebileceğinden kullanıcı deneyimini her iki durumda da test edin.
 
+Örnekte rakam dışı karakterleri yazmayı deneyin. Ardından dört rakamdan kısa bir değerle alanı terk ederek `pattern` doğrulamasını görün.
+
+<Canvas of={ValidationStories.AllowPattern} />
+
+`allow-pattern` ve `validateLastChar(event)` giriş sırasında karakter kabulünü etkiler; tamamlanmış değerin geçerli olup olmadığını belirlemez. Bu nedenle bunları aşağıdaki değer doğrulama özelleştirmesiyle karıştırmayın. Girdi filtreleme ve biçimlendirme için [Maskeleme](./masking.mdx) kılavuzuna bakın.
+
 ### Bileşene özgü kurallar
 
 Bazı bileşenler kendi kurallarını veya ek özniteliklerini sunar. Örneğin `EmailBox` e-posta biçimini kontrol eder; `NewPasswordBox` ise parola gücü için `min-strength` kullanır. Bunları kullanmadan önce ilgili bileşenleri kaydedin:
@@ -80,9 +99,14 @@ defineComponent('new-password-box', NewPasswordBox);
 ```
 
 ```html
-<email-box name="email" label="E-posta" required></email-box>
-<new-password-box name="password" label="Yeni parola" required minlength="8" min-strength="3"></new-password-box>
+<email-box name="email" label="E-posta" required></email-box> <new-password-box name="password" label="Yeni parola" required minlength="8" min-strength="3"></new-password-box>
 ```
+
+E-posta örneğinde geçersiz bir adres girip alanı terk edin. Parola örneğinde kısa veya zayıf bir parola deneyin; uzunluk ve güç kurallarının ayrı mesajlar verdiğini gözlemleyin.
+
+<Canvas of={ValidationStories.Email} />
+
+<Canvas of={ValidationStories.PasswordStrength} />
 
 `NewPasswordBox` için güç düzeyi 0–4 arasındadır ve varsayılan minimum düzey 4'tür. `min-strength`, `minlength` ile farklı kontroller yapar. `EmailBox` üzerinde `pattern` veya `allow-pattern` özniteliğinin genel `TextBox` ile aynı şekilde yapılandırılabildiğini varsaymayın; e-posta bileşeni kendi biçim kontrolünü uygular.
 
@@ -94,6 +118,7 @@ Doğrulamayı doğrudan çalıştırmak için bileşenin `checkValidity()` metod
 
 ```html
 <text-box id="username" name="username" label="Kullanıcı adı" required minlength="3"></text-box>
+
 <button id="check" type="button">Kontrol et</button>
 ```
 
@@ -117,7 +142,15 @@ Bu kontroller kullanıcıya geri bildirim sağlar; güvenlik ve veri bütünlü�
 
 ## Doğrulamayı özelleştirme
 
-Öznitelikler yeterli olmadığında bileşenden kalıtım alıp korumalı metotları ve mesaj getter'larını özelleştirebilirsiniz. Bu yaklaşım yeni bir bileşen sınıfı oluşturmak içindir; aynı sınıfı farklı bir özel eleman adıyla ikinci kez kaydetmek yerine alt sınıfı kaydedin.
+Validasyon akışı kısaca şöyledir: bileşen değeri alır, doğrulamanın tetiklendiği anda `checkValidity()` kendi `validate(value)` metodunu çalıştırır, ardından sonucu hata mesajına ve geçersiz durumuna yansıtır. Geçersizlik, içteki form kontrolüne aktarılır; bileşen `validate` olayını gönderir ve hata mesajını gösterir. Doğrulamanın ne zaman tetiklendiği bileşene göre değişir; bu akışın ayrıntıları için [Doğrulama akışı](#doğrulama-akışı) bölümüne bakın.
+
+Özelleştirme ihtiyacına göre farklı noktalara müdahale edebilirsiniz:
+
+1. **Kuralları yapılandırma:** Önce ilgili bileşenin desteklediği `required`, `minlength`, `pattern` gibi öznitelikleri kullanın.
+2. **Değer kurallarını değiştirme veya genişletme:** Öznitelikler yetmiyorsa alt sınıfta `validate(value)` metodunu override edin. `super.validate(value)` çağrısı, üst sınıfın mevcut kurallarını korur.
+3. **Mesajı değiştirme:** Yalnızca belirli bir bileşene özel mesaj için ilgili mesaj getter'ını override edin; uygulama genelindeki mesajlar veya diller için [i18n](#hata-mesajları-ve-i18n) yapılandırmasını kullanın.
+
+Bu kılavuzda `validateLastChar(event)` özelleştirmesi yer almaz; bu metot doğrulama sonucunu değil, klavyeyle girilen karakterlerin kabulünü etkiler. Özelleştirme örneği oluştururken bileşenden kalıtım alıp yeni alt sınıfı kaydedin; aynı sınıfı ikinci bir özel eleman adıyla kaydetmeyin.
 
 ### `validate(value)`
 
@@ -149,34 +182,6 @@ defineComponent('username-box', UsernameBox);
 ```
 
 `super.validate` çağrılmazsa üst sınıfın kuralları otomatik olarak uygulanmaz. Özelleştirme öncesinde seçilen bileşenin kendi `validate` davranışını da dikkate alın.
-
-### `validateLastChar(event)`
-
-Metin kontrollerinde bu metot, klavyeyle girilen bir karaktere izin verilip verilmeyeceğini belirler. `false` dönmesi ilgili tuş girişini engeller. Tek başına tam değer doğrulaması değildir: Yapıştırma, programatik değer atama ve farklı giriş yöntemleri için de nihai değeri `validate` içinde kontrol edin.
-
-```js
-import { TextBox, defineComponent } from 'custom-ui';
-
-class NoSpaceBox extends TextBox {
-    validateLastChar(event) {
-        return super.validateLastChar(event) && event.key !== ' ';
-    }
-
-    validate(value) {
-        const baseMessage = super.validate(value);
-        if (baseMessage) return baseMessage;
-        return value && /\s/.test(value) ? 'Boşluk kullanmayın.' : '';
-    }
-}
-
-defineComponent('no-space-box', NoSpaceBox);
-```
-
-```html
-<no-space-box name="code" label="Kod" required></no-space-box>
-```
-
-Bu örnekte normal boşluk tuşu engellenir; yapıştırılan veya programatik olarak atanan boşluk içeren değer ise doğrulamada reddedilir. Karakter filtreleme ve biçimlendirme farklı ihtiyaçlar olduğundan, `mask()` gibi metotları değiştirirken de yapıştırma ve imleç davranışını test edin.
 
 ### Hata mesajı getter'ları
 
