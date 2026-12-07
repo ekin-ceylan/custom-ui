@@ -85,6 +85,10 @@ Alan geçersiz olduğunda `aria-invalid` atanır ve hata metni gösterilir. `ari
 
 Native `<select>` davranışı korunur (özellikle seçenek gezinimi tarayıcı tarafından yönetilir). Bileşen seviyesi açık/kapalı durumu için `Enter`/`Space` ile açma, `Escape`/`Tab`/`Enter` ile kapama davranışı uygulanır.
 
+`readonly` etkinse `<select>` için `aria-readonly="true"` atanır; seçim değiştiren klavye tuşları ve fareyle açma engellenir. `Tab` ve `Escape` kullanılabilir. Dokunma ve doğrudan seçim değişikliği henüz engellenmez.
+
+`readonly` durumunda açılır liste indikatörü gizlenir.
+
 ## Programatik Kullanım
 
 > `options` set edildiğinde, slot ile verilen `<option>`/`<optgroup>` içerikleri yok sayılır.

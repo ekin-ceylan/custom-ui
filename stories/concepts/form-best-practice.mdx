@@ -1,0 +1,500 @@
+import { Meta, Canvas, Markdown } from '@storybook/addon-docs/blocks';
+import * as FormStories from './form-best-practice.stories.js';
+
+<Meta title="Kavramlar/Form" />
+
+# Form
+
+> İyi bir form, yalnızca bilgileri toplayan bir alanlar listesi değil; kullanıcıların ne yapmaları gerektiğini anlayabildiği, bilgilerini gönderebildiği ve işlemin sonucunu öğrenebildiği bir akıştır.
+
+Formlar, kullanıcıların bir uygulamaya bilgi vermesini ve işlem başlatmasını sağlar. Bir hesaba giriş yapmak, arama yapmak, bir başvuru göndermek veya teslimat adresi eklemek gibi pek çok görev form aracılığıyla gerçekleştirilir. Bu görevlerin tamamlanabilmesi için alanların anlaşılır olması, farklı kullanım biçimlerini desteklemesi ve hataların düzeltilebilmesi önemlidir.
+
+HTML, formların oluşturulması, doğrulanması ve gönderilmesi için yerleşik elemanlar ve davranışlar sunar. Bu özelliklerden yararlanmak, tarayıcının sağladığı etkileşimleri JavaScript ile yeniden kurma ihtiyacını azaltır ve daha öngörülebilir bir temel oluşturur. JavaScript gerektiğinde bu temeli geliştirebilir; ancak erişilebilirlik, kullanıcıya geri bildirim ve sunucu tarafı doğrulama gibi sorumlulukları ortadan kaldırmaz.
+
+Bu dokümanda, elle yönetilen bir form örneğinden başlayarak yerleşik form özelliklerini adım adım kullanacağız. Her değişikliğin formun işleyişine ve kullanıcı deneyimine nasıl katkı sağladığını ele alacağız.
+
+## Antipattern: Form işlemlerini JavaScript ile elle yönetmek
+
+Bir etkinliğe kayıt olmak için ad, e-posta adresi ve katılım türü isteyen bir arayüz düşünelim. İlk örnekte alanlar bir `<form>` içinde değil; değerleri okumak, kontrol etmek ve göndermek için düğmenin tıklanması bekleniyor:
+
+```html
+<div>
+    <input id="full-name" type="text" placeholder="Ad soyad" />
+    <input id="email" type="text" placeholder="E-posta" />
+    <select id="attendance">
+        <option value="">Katılım türü seçin</option>
+        <option value="in-person">Yüz yüze</option>
+        <option value="online">Çevrim içi</option>
+    </select>
+    <button type="button" id="register">Kayıt ol</button>
+    <p id="status"></p>
+</div>
+```
+
+```js
+const button = document.querySelector('#register');
+const status = document.querySelector('#status');
+
+button.addEventListener('click', async () => {
+    const fullName = document.querySelector('#full-name').value.trim();
+    const email = document.querySelector('#email').value.trim();
+    const attendance = document.querySelector('#attendance').value;
+
+    if (!fullName || !email || !attendance) {
+        status.textContent = 'Tüm alanları doldurun.';
+        return;
+    }
+
+    status.textContent = 'Kayıt gönderiliyor...';
+
+    try {
+        const response = await fetch('/registration', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fullName, email, attendance }),
+        });
+
+        if (!response.ok) {
+            status.textContent = 'Kayıt gönderilemedi. Lütfen tekrar deneyin.';
+            return;
+        }
+
+        status.textContent = 'Kayıt gönderildi.';
+    } catch (error) {
+        console.error('Kayıt isteği başarısız oldu:', error);
+        status.textContent = 'Kayıt gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.';
+    }
+});
+```
+
+`/registration`, örnekte sunucudaki kayıt adresini temsil eder; örneğin çalışması için bu adreste isteği karşılayan bir sunucu gerekir.
+
+Bu yaklaşım düğmeye tıklanarak kullanılabilir, ancak formun birçok sorumluluğu JavaScript'e bırakılmıştır:
+
+- Her alanın değeri ayrı ayrı bulunup okunur ve gönderilecek veriye elle eklenir. Yeni bir alan eklendiğinde veya bir alan değiştiğinde kodun da güncellenmesi gerekir.
+- Boş alan kontrolü JavaScript'te yapılır; e-posta biçimi gibi diğer kurallar için de ek kontrol yazılması gerekir.
+- Gönderim yalnızca düğmenin `click` olayına bağlıdır. Örneğin bir metin alanında Enter'a basmak, yerleşik bir formdaki gibi gönderim başlatmaz.
+- Alanların görünür etiketleri yoktur; yer tutucu metin etiketin yerini tutmaz. Seçim alanının da ne için olduğunu açıklayan bir etiketi yoktur.
+- JavaScript yüklenmez veya çalışmazsa bu örnekte kayıt gönderilemez.
+
+Sonraki adımlarda aynı örneği geliştirerek bu sorumlulukların hangilerini HTML ve tarayıcıya bırakabileceğimize bakacağız.
+
+## 1. Adım: `<form>` ve yerleşik gönderim akışını kullanın
+
+İlk adımda alanları bir `<form>` elemanı içinde toplayalım ve kayıt düğmesini bir gönderim düğmesine dönüştürelim. Formun gönderileceği adresi `action`, kullanılacak HTTP yöntemini ise `method` ile belirtelim:
+
+```html
+<form id="registration-form" action="/registration" method="post">
+    <input id="full-name" type="text" placeholder="Ad soyad" />
+    <input id="email" type="text" placeholder="E-posta" />
+    <select id="attendance">
+        <option value="">Katılım türü seçin</option>
+        <option value="in-person">Yüz yüze</option>
+        <option value="online">Çevrim içi</option>
+    </select>
+    <button type="submit">Kayıt ol</button>
+    <p id="status"></p>
+</form>
+```
+
+Kullanıcı düğmeye bastığında tarayıcı formu `/registration` adresine `POST` isteğiyle gönderebilir ve sunucunun yanıtını açar. Ancak alanlarda henüz `name` bulunmadığı için bu isteğe alanların değerleri dahil edilmez. Bu aşamada kayıt bilgilerini göndermek için önceki örnekteki gibi değerleri JavaScript ile okuyup isteğe eklememiz gerekir.
+
+Adres örnek amaçlıdır; gerçek kullanımda sunucunun isteği karşılaması gerekir. Yerleşik gönderim varsayılan olarak form verisini JSON değil, `application/x-www-form-urlencoded` biçiminde gönderir; sunucu da bu biçimi kabul etmelidir.
+
+### Sayfadan ayrılmadan JavaScript ile gönderim
+
+Yerleşik gönderimde tarayıcı sunucunun yanıtına gider; bu da sayfanın değişmesine veya yeniden yüklenmesine yol açabilir. Bu örnekte alan değerlerini göndermek ve sayfadan ayrılmamak için formun `submit` olayında `preventDefault()` çağırıp isteği JavaScript ile gönderelim.
+
+Önceki `click` dinleyicisini ve yukarıdaki gözlem amaçlı dinleyiciyi kullanmak yerine, antipattern örneğindeki kodu aşağıdaki gibi değiştirelim. Değişmeyen kısımlar `// ...` ile kısaltılmıştır:
+
+```js
+const form = document.querySelector('#registration-form');
+const status = document.querySelector('#status');
+
+form.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    // ... Önceki örnekteki alanları okuma ve boş alan kontrolü
+
+    status.textContent = 'Kayıt gönderiliyor...';
+
+    try {
+        const response = await fetch('/registration', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fullName, email, attendance }),
+        });
+
+        // ... Önceki örnekteki yanıt kontrolü ve başarı mesajı
+    } catch (error) {
+        // ... Önceki örnekteki hata kaydı ve kullanıcıya gösterilen mesaj
+    }
+});
+```
+
+`preventDefault()`, tarayıcının normal form gönderimini durdurur; `fetch` ise isteği sayfadan ayrılmadan gönderir. Gönderim düğmesi veya uygun bir alanda Enter ile form gönderildiğinde aynı `submit` dinleyicisi çalışır. Kısaltılan kodu önceki örnekten aldığımızda alanlar hâlâ `id` üzerinden okunur ve boş alanlar JavaScript'te kontrol edilir; bunları sonraki adımlarda geliştireceğiz.
+
+Bu değişiklikle birlikte:
+
+- **Gönderim formun kendi davranışı olur.** Düğmenin `click` olayını dinlemek yerine formun `submit` olayı kullanılabilir. Tarayıcı yerleşik gönderimi de destekler; ancak bu örnekte alan değerlerini göndermek için şimdilik JavaScript'e ihtiyaç vardır.
+- **Klavye davranışlarından yararlanılır.** Örneğin bir metin alanındayken Enter'a basmak formu gönderebilir. Seçim alanında Enter ise tarayıcıya ve kontrolün durumuna göre seçimle ilgili bir etkileşimde kullanılabilir; bu ayrıntıları her kontrol için elle yönetmek gerekmez.
+- **Alanlar ve gönderim düğmesi aynı formun parçaları olarak tanımlanır.** Tarayıcı formun gönderimini ve varsa yerleşik doğrulama akışını bu yapı üzerinden yönetebilir.
+- **Düğmenin amacı açıkça belirtilir.** `type="submit"` formu gönderir. Form içindeki gönderim yapmayan düğmeler için `type="button"` kullanmak yanlışlıkla gönderimi önler.
+
+## 2. Adım: Gönderilecek alanlara `name` ekleyin
+
+Formdaki alanların değerlerini yerleşik gönderime dahil etmek için her alana sunucunun beklediği bir `name` verelim:
+
+```html
+<form id="registration-form" action="/registration" method="post">
+    <input id="full-name" name="fullName" type="text" placeholder="Ad soyad" />
+    <input id="email" name="email" type="text" placeholder="E-posta" />
+    <select id="attendance" name="attendance">
+        <option value="">Katılım türü seçin</option>
+        <option value="in-person">Yüz yüze</option>
+        <option value="online">Çevrim içi</option>
+    </select>
+    <button type="submit">Kayıt ol</button>
+    <p id="status"></p>
+</form>
+```
+
+Tarayıcı artık gönderim sırasında bu alanların değerlerini `fullName`, `email` ve `attendance` adlarıyla form verisine ekler. Örneğin `online` seçildiğinde katılım türü `attendance=online` olarak gönderilir. Sunucu yerleşik form verisini kabul ediyorsa bu değerleri göndermek için JavaScript gerekli değildir.
+
+`name` gönderilen verinin anahtarını belirler; `id` ise sayfadaki elemanı tanımlamak ve örneğin bir etiketi alanla ilişkilendirmek için kullanılabilir. İkisi farklı amaçlara hizmet eder: Yalnızca `id` vermek alanın değerini form verisine dahil etmez.
+
+### JavaScript ile form verisini kullanmak
+
+Sayfadan ayrılmadan gönderime devam etmek istersek alanları tek tek `id` ile aramak yerine `FormData` kullanabiliriz. Önceki `submit` dinleyicisini şöyle güncelleyelim:
+
+```js
+const form = document.querySelector('#registration-form');
+const status = document.querySelector('#status');
+
+form.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    const data = new FormData(form);
+    const fullName = data.get('fullName').trim();
+    const email = data.get('email').trim();
+    const attendance = data.get('attendance');
+
+    if (!fullName || !email || !attendance) {
+        status.textContent = 'Tüm alanları doldurun.';
+        return;
+    }
+
+    status.textContent = 'Kayıt gönderiliyor...';
+
+    try {
+        const response = await fetch(form.action, {
+            method: form.method,
+            body: new URLSearchParams(data),
+        });
+
+        // ... Önceki örnekteki yanıt kontrolü ve başarı mesajı
+    } catch (error) {
+        // ... Önceki örnekteki hata kaydı ve kullanıcıya gösterilen mesaj
+    }
+});
+```
+
+`FormData`, formun gönderime dahil edilen alanlarını `name` değerlerine göre toplar. Bu örnekte boş alan kontrolü henüz JavaScript'te kaldığı için değerleri okumaya devam ediyoruz; ad ve e-postanın başındaki ve sonundaki boşlukları da önceki örnekteki gibi temizliyoruz. `URLSearchParams`, bu metin ve seçim alanlarını yerleşik gönderimdeki gibi URL kodlu veri olarak göndermemizi sağlar.
+
+Önceki `fetch` örneği JSON gönderiyordu; bu değişiklikle istek biçimi değişir. Sunucu yalnızca JSON kabul ediyorsa, form verisini onun beklediği biçime dönüştürmek veya sunucuyu URL kodlu form verisini kabul edecek şekilde düzenlemek gerekir.
+
+Bu değişiklikle birlikte:
+
+- **Alan değerleri form verisine dahil edilir.** Yerleşik gönderim için her alanı JavaScript ile bulup isteğe eklemek gerekmez.
+- **JavaScript form verisini birlikte okuyabilir.** `FormData` ile gönderime dahil edilen alanlar tek tek seçilmeden toplanır.
+- **Yerleşik gönderim seçeneği kullanılabilir hâle gelir.** Sunucu uygun biçimi kabul ediyorsa JavaScript çalışmadan da değerler gönderilebilir.
+
+Henüz yerleşik doğrulama eklemedik: JavaScript kullanılmazsa bu örnekteki boş alan kontrolü de çalışmaz. Ayrıca yerleşik gönderim, JavaScript örneğindeki gibi ad ve e-posta değerlerini otomatik olarak kırpmaz. Bu farklılıklar sunucu tarafında da ele alınmalıdır.
+
+### Aynı `name` değerini birden fazla alanda kullanmak
+
+Birden fazla alan aynı `name` değerini taşıyabilir. Örneğin kullanıcının birden fazla ilgi alanı seçebilmesi için aynı adlı checkbox'lar kullanılabilir:
+
+```html
+<form id="preferences">
+    <fieldset>
+        <legend>İlgi alanları</legend>
+        <label><input type="checkbox" name="interests" value="html" /> HTML</label>
+        <label><input type="checkbox" name="interests" value="css" /> CSS</label>
+        <label><input type="checkbox" name="interests" value="javascript" /> JavaScript</label>
+    </fieldset>
+</form>
+```
+
+HTML ve CSS seçilirse form verisinde iki ayrı kayıt bulunur: `interests=html` ve `interests=css`. İşaretlenmeyen checkbox'lar gönderilmez. Sunucu bu tekrarlanan değerleri bir dizi olarak okuyabilir; ancak bunların nasıl ayrıştırılacağı kullanılan sunucu teknolojisine ve yapılandırmasına bağlıdır. Bazı sunucular dizi için `interests[]` gibi farklı bir adlandırma bekleyebilir. Alan adını ve veri biçimini sunucunun sözleşmesine göre belirleyin.
+
+JavaScript'te aynı adlı alanların tüm değerlerine `FormData.getAll()` ile ulaşabiliriz:
+
+```js
+const form = document.querySelector('#preferences');
+const data = new FormData(form);
+const interests = data.getAll('interests');
+```
+
+HTML ve CSS seçiliyken `interests` dizisi `['html', 'css']` olur. `get()` ise yalnızca ilk değeri döndürür. Hiçbir seçenek işaretli değilse `getAll()` boş bir dizi döndürür.
+
+`name`, radio düğmelerinde de seçenekleri gruplamak için kullanılır. Aynı formdaki aynı adlı radio düğmelerinden yalnızca biri seçilebilir; gönderime seçili düğmenin değeri dahil edilir:
+
+```html
+<label><input type="radio" name="attendance" value="in-person" /> Yüz yüze</label>
+<label><input type="radio" name="attendance" value="online" /> Çevrim içi</label>
+```
+
+Bu örnek, kayıt formundaki `select` alanına bir alternatiftir; aynı seçenekleri birden fazla kez sunmak gerekmez.
+
+## 3. Adım: Yerleşik doğrulama kurallarını kullanın
+
+Şimdi formdaki alanların doldurulmasını ve e-posta adresinin uygun biçimde olmasını isteyelim. Bunun için `required` özniteliğini ekleyip e-posta alanının türünü `email` olarak değiştirebiliriz:
+
+```html
+<form id="registration-form" action="/registration" method="post">
+    <input id="full-name" name="fullName" type="text" placeholder="Ad soyad" required />
+    <input id="email" name="email" type="email" placeholder="E-posta" required />
+    <select id="attendance" name="attendance" required>
+        <option value="">Katılım türü seçin</option>
+        <option value="in-person">Yüz yüze</option>
+        <option value="online">Çevrim içi</option>
+    </select>
+    <button type="submit">Kayıt ol</button>
+    <p id="status"></p>
+</form>
+```
+
+`required`, alanın boş bırakılmamasını ister. Seçim alanında ilk seçeneğin değeri boş olduğu için kullanıcı geçerli seçeneklerden birini seçmelidir. `type="email"` ise boş olmayan değerin e-posta biçimine uygunluğunu kontrol eder; adresin gerçekten var olduğunu veya kullanıcıya ait olduğunu doğrulamaz.
+
+Kullanıcı formu göndermeyi denediğinde tarayıcı bu kuralları kontrol eder. Bir alan geçersizse gönderim durdurulur ve tarayıcı kullanıcıya geri bildirim gösterir; `submit` olayı da tetiklenmez. Dolayısıyla bu kontroller hem yerleşik gönderimde hem de normal `submit` olayını dinleyen JavaScript akışında çalışır.
+
+Örnekte ad alanını boş bırakarak **Kayıt ol** düğmesine basın. Tarayıcının geçersiz alana odaklanmasını ve alan ekran dışında kaldığında onu görünür kılmak için sayfayı kaydırabilmesini gözlemleyin. Ardından adı doldurup e-posta alanına `deniz` yazın ve tekrar gönderin. Son olarak geçerli biçimde bir e-posta girip katılım türünü seçin; artık tarayıcının bu kuralları gönderimi engellemez.
+
+<Canvas of={FormStories.NativeValidation} />
+
+Örneğin alanları görünür etiketlerle sunulur; etiketleri sonraki adımda ele alacağız. Başarılı gönderim simüle edilir, sunucuya istek yapılmaz. Tarayıcının hata mesajı ve kaydırma davranışı kullanılan tarayıcıya ve ekran boyutuna göre değişebilir.
+
+### Geçersiz alanları görsel olarak belirginleştirmek
+
+CSS'teki `:user-invalid` sözde sınıfıyla, tarayıcının kullanıcı etkileşimi sonrasında geçersiz olarak değerlendirdiği alanları belirginleştirebiliriz:
+
+```css
+input:user-invalid,
+select:user-invalid {
+    border: 2px solid #b42318;
+}
+```
+
+Yukarıdaki etkileşimli örnekte de bu yaklaşım kullanılıyor. `:invalid` sayfa ilk açıldığında boş zorunlu alanlarla da eşleşebilir; `:user-invalid` ise kullanıcı etkileşimini dikkate alır. Görsel durumun ne zaman gösterileceği tarayıcıya göre değişebilir. Renk tek başına yeterli değildir; kullanıcıya hatayı ve nasıl düzelteceğini açıklayan bir mesaj da sunulmalıdır.
+
+### JavaScript tarafındaki değişiklik
+
+Önceki `submit` dinleyicisinde e-posta ve katılım türünün boş olup olmadığını ayrıca kontrol etmemize artık gerek yoktur. Ancak `required`, yalnızca boşluklardan oluşan bir metin değerini boş saymaz. Önceki örnekte adın başındaki ve sonundaki boşlukları temizleyerek yaptığımız kontrolü koruyalım:
+
+```js
+const form = document.querySelector('#registration-form');
+const status = document.querySelector('#status');
+
+form.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    const data = new FormData(form);
+    const fullName = data.get('fullName').trim();
+
+    if (!fullName) {
+        status.textContent = 'Ad soyad alanını doldurun.';
+        return;
+    }
+
+    status.textContent = 'Kayıt gönderiliyor...';
+
+    // ... Önceki örnekteki fetch isteği ve yanıt işlemleri
+});
+```
+
+Bu ek kontrol yalnızca JavaScript çalıştığında uygulanır. Yerleşik gönderimde boşluklardan oluşan adın da reddedilmesi gerekiyorsa bu kural sunucuda ayrıca uygulanmalıdır.
+
+Bu değişiklikle birlikte:
+
+- **Temel kurallar alanların üzerinde görünür olur.** Hangi alanların zorunlu olduğu ve e-postanın beklenen biçimi HTML üzerinden anlaşılır.
+- **Tarayıcının doğrulama akışından yararlanılır.** Geçersiz alanlarla form gönderimi engellenir; her temel kontrolü JavaScript'te yeniden yazmak gerekmez.
+- **JavaScript olmadan da temel doğrulama yapılır.** Bunun yanında iş kuralları ve veri güvenilirliği için sunucu tarafı doğrulama gereklidir.
+
+Diğer ihtiyaçlar için uygun alan türlerinde `minlength`, `maxlength`, `pattern`, `min` ve `max` gibi öznitelikler de kullanılabilir. Kütüphane bileşenlerinin doğrulama özellikleri için [Validasyon](../guides/validation.mdx) kılavuzuna bakın.
+
+## 4. Adım: Uygun alan türlerini ve erişilebilir etiketleri kullanın
+
+Form artık gönderilebiliyor ve temel doğrulama kuralları uygulanıyor. Ancak alanların ne istediğini açıklayan görünür etiketleri hâlâ yok. Her alanı bir `<label>` ile ilişkilendirelim; ad ve e-posta için otomatik doldurma ipuçları da ekleyelim:
+
+```html
+<form id="registration-form" action="/registration" method="post">
+    <label for="full-name">Ad soyad</label>
+    <input id="full-name" name="fullName" type="text" autocomplete="name" required />
+
+    <label for="email">E-posta</label>
+    <input id="email" name="email" type="email" autocomplete="email" required />
+
+    <label for="attendance">Katılım türü</label>
+    <select id="attendance" name="attendance" required>
+        <option value="">Katılım türü seçin</option>
+        <option value="in-person">Yüz yüze</option>
+        <option value="online">Çevrim içi</option>
+    </select>
+
+    <button type="submit">Kayıt ol</button>
+    <p id="status"></p>
+</form>
+```
+
+Her `label` elemanının `for` değeri ilgili alanın `id` değeriyle eşleşir. Böylece etiket alanla programatik olarak ilişkilendirilir: Ekran okuyucular alanın adını kullanıcıya aktarabilir ve etikete tıklamak alanı etkinleştirebilir. Etiket yazı girildikten sonra da görünür kalır; `placeholder` ise etiketin yerini tutmaz.
+
+`autocomplete="name"` ve `autocomplete="email"`, tarayıcıya alanların amacını bildirir. Tarayıcı ve kullanıcının ayarları desteklediğinde daha önce kaydedilmiş bilgilerin doldurulmasına yardımcı olabilir. `name` özniteliği ise önceki adımda gördüğümüz gibi gönderilen verinin anahtarını belirlemeye devam eder.
+
+Aşağıdaki formda etiket ve klavye etkileşimlerini deneyin:
+
+1. **Ad soyad** etiketine tıklayın; ilgili alanın odaklandığını görün.
+2. Alana bir değer yazın; yer tutucu kaybolsa da etiketin görünür kaldığını gözlemleyin.
+3. `Tab` tuşuyla alanlar ve gönderim düğmesi arasında ilerleyin.
+4. Tarayıcınızda kayıtlı bilgiler varsa otomatik doldurmayı deneyin. Önerilerin gösterilmesi tarayıcıya, ayarlara ve kayıtlı bilgilere bağlıdır.
+
+<Canvas of={FormStories.AccessibleForm} />
+
+Bu örnekte yer tutucular, etiketlerle farklarını gözlemlemek için gösterilir. Gönderim simüle edilir; sunucuya veri gönderilmez.
+
+Uygun yerleşik alan türlerini seçmek de alanın kullanım amacını tarayıcıya bildirir. Önceki adımda kullandığımız `type="email"`, e-posta biçimini kontrol etmenin yanı sıra mobil cihazlarda uygun klavyenin sunulmasına yardımcı olabilir. Başka ihtiyaçlarda da amaca uygun türleri tercih edin; örneğin telefon numarası için `type="tel"` kullanılabilir. `type="tel"` telefon numarasının biçimini kendiliğinden doğrulamaz.
+
+Bu değişikliklerle JavaScript gönderim kodunu değiştirmemiz gerekmez: Alanların `id` ve `name` değerleri ile formun gönderim akışı korunmuştur.
+
+Bu değişiklikle birlikte:
+
+- **Alanların amacı anlaşılır olur.** Görünür ve ilişkilendirilmiş etiketler, kullanıcıların hangi bilgiyi gireceklerini anlamasına yardımcı olur.
+- **Tarayıcı alanları daha iyi tanıyabilir.** Uygun türler ve otomatik doldurma ipuçları, özellikle mobil cihazlarda ve kayıtlı bilgiler kullanılırken giriş yapmayı kolaylaştırabilir.
+- **Yerleşik etkileşimler korunur.** Alanları klavyeyle kullanmak veya bir etikete tıklayarak ilgili kontrolü etkinleştirmek için özel kod yazmak gerekmez.
+
+Etiketler, klavye kullanımı ve diğer erişilebilirlik önerileri için [Erişilebilirlik](./accessibility.mdx) dokümanına bakın.
+
+## 5. Adım: Alan durumlarını ve gruplarını belirtin
+
+Kayıt formunu bir adım daha geliştirelim. Kullanıcı hangi etkinliğe kaydolduğunu görebilsin, ancak bu formda etkinliği değiştiremesin. Katılım türünü seçenekler hâlinde gösterelim; bu etkinlikte kullanılamayan indirim kodu alanını da devre dışı bırakalım:
+
+```html
+<form id="registration-form" action="/registration" method="post">
+    <label for="event">Etkinlik</label>
+    <input id="event" name="event" type="text" value="Web Atölyesi" readonly />
+
+    <label for="full-name">Ad soyad</label>
+    <input id="full-name" name="fullName" type="text" autocomplete="name" required />
+
+    <label for="email">E-posta</label>
+    <input id="email" name="email" type="email" autocomplete="email" required />
+
+    <fieldset>
+        <legend>Katılım türü</legend>
+        <label><input type="radio" name="attendance" value="in-person" required /> Yüz yüze</label>
+        <label><input type="radio" name="attendance" value="online" /> Çevrim içi</label>
+    </fieldset>
+
+    <label for="discount">İndirim kodu</label>
+    <input id="discount" name="discountCode" type="text" disabled aria-describedby="discount-hint" />
+    <p id="discount-hint">Bu etkinlikte indirim kodu kullanılamıyor.</p>
+
+    <button type="submit">Kayıt ol</button>
+    <p id="status"></p>
+</form>
+```
+
+### `readonly` ve `disabled`
+
+`readonly` olan **Etkinlik** alanı odaklanabilir ve değeri seçilip kopyalanabilir; ancak kullanıcı değeri düzenleyemez. Alanın `name` değeri de bulunduğu için değeri form verisine dahil edilir. `readonly`, metin türündeki uygun `input` elemanlarında ve `textarea` üzerinde kullanılabilir; örneğin `select` veya checkbox için aynı şekilde kullanılamaz.
+
+`disabled` olan **İndirim kodu** alanı ise kullanılamaz, normalde odaklanamaz ve form verisine dahil edilmez. Formdaki açıklama, alanın neden kullanılamadığını belirtir. `disabled` ve `readonly` alanlar tarayıcının yerleşik doğrulamasına da dahil edilmez; yalnızca bu öznitelikleri destekleyen kontroller için değerlendirin.
+
+Bu öznitelikler değerleri güvenilir hâle getirmez: Form verisi değiştirilebilir veya istek doğrudan oluşturulabilir. Sunucu gönderilen etkinliği ve diğer bilgileri ayrıca kontrol etmelidir.
+
+### `fieldset` ve `legend`
+
+Katılım türü seçeneklerini `<fieldset>` ile grupladık; `<legend>` grubun ne için olduğunu belirtir. Bu yapı, özellikle ekran okuyucu kullanıcılarına seçeneklerin ortak bağlamını anlamalarında yardımcı olur. Her seçeneğin kendi etiketi bulunur; aynı `name` değerini taşıyan radio düğmelerinden yalnızca biri seçilebilir.
+
+`fieldset` üzerine `disabled` eklemek içindeki kontrolleri topluca devre dışı bırakabilir. Bunun bir istisnası vardır: İlk `legend` elemanının içindeki kontroller bu durumdan etkilenmez.
+
+### Deneyin
+
+1. `Tab` ile ilerleyin: **Etkinlik** alanına odaklanıp değerini seçebilirsiniz; **İndirim kodu** alanı ise normal odak sırasına girmez.
+2. Adınızı ve e-posta adresinizi girin, bir katılım türü seçin ve **Kayıt ol** düğmesine basın.
+3. Gösterilen form verisinde `event` ve `attendance` alanlarını arayın; `discountCode` alanının bulunmadığını gözlemleyin.
+
+<Canvas of={FormStories.FormControls} />
+
+Bu örnekte gönderim simüle edilir; form verisi yalnızca sayfada gösterilir ve sunucuya gönderilmez. `FormData` kullanan JavaScript akışı da aynı alan durumlarını dikkate alır; bu özellikler için her alanı ayrıca seçmek gerekmez.
+
+## 6. Adım: JavaScript'i temel akışın yerine koymayın
+
+Formumuz artık alan adlarını, doğrulama kurallarını ve gönderim adresini HTML üzerinde tanımlıyor. Sunucu da form verisini kabul edip uygun bir yanıt verdiğinde, kullanıcı JavaScript olmadan da formu doldurup gönderebilir. JavaScript'i ise örneğin sayfadan ayrılmadan gönderim yapmak için bu temel akışın üzerine ekleyebiliriz. Bu yaklaşıma **aşamalı geliştirme** (_progressive enhancement_) denir.
+
+Önceki adımdaki formun `action` ve `method` değerlerini koruyalım. JavaScript'in yazdığı durum mesajlarının da yardımcı teknolojilere duyurulabilmesi için durum alanına `role="status"` ekleyelim:
+
+```html
+<form id="registration-form" action="/registration" method="post">
+    <!-- ... Önceki adımdaki alanlar ve gönderim düğmesi -->
+    <p id="status" role="status"></p>
+</form>
+```
+
+JavaScript çalışmazsa tarayıcı formu normal şekilde gönderir ve sunucunun yanıtına gider. Bu yolun gerçekten çalışması için `/registration` adresinin URL kodlu form verisini kabul etmesi, gerekli doğrulamayı yapması ve kullanıcıya uygun bir sonuç veya hata sayfası sunması gerekir. Örnekteki adresin tek başına böyle bir sunucu oluşturmadığını unutmayın.
+
+### Sayfadan ayrılmadan gönderimi eklemek
+
+JavaScript kullanıldığında ise önceki adımlarda oluşturduğumuz `submit` dinleyicisi yerleşik gönderimi durdurup aynı adrese isteği gönderebilir:
+
+```js
+const form = document.querySelector('#registration-form');
+const status = document.querySelector('#status');
+
+form.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    const data = new FormData(form);
+    const fullName = data.get('fullName').trim();
+
+    if (!fullName) {
+        status.textContent = 'Ad soyad alanını doldurun.';
+        return;
+    }
+
+    status.textContent = 'Kayıt gönderiliyor...';
+
+    try {
+        const response = await fetch(form.action, {
+            method: form.method,
+            body: new URLSearchParams(data),
+        });
+
+        if (!response.ok) {
+            status.textContent = 'Kayıt gönderilemedi. Lütfen tekrar deneyin.';
+            return;
+        }
+
+        status.textContent = 'Kayıt gönderildi.';
+    } catch (error) {
+        console.error('Kayıt isteği başarısız oldu:', error);
+        status.textContent = 'Kayıt gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.';
+    }
+});
+```
+
+`submit` olayı normal gönderim denemesinde yerleşik doğrulama başarılı olduktan sonra tetiklenir. `preventDefault()` sayfanın normal gönderimle sunucu yanıtına gitmesini engeller; `fetch` yanıtını ise JavaScript işler. Bu örnek, başarılı HTTP yanıtının kaydın kabul edildiği anlamına geldiği ve hataların başarısız HTTP durumlarıyla bildirildiği bir sunucu sözleşmesi varsayar. Gerçek uygulamada yanıtı sunucunun sözleşmesine göre değerlendirin.
+
+Bu örnekte adın yalnızca boşluklardan oluşmasını engelleyen kontrol JavaScript'te kalmıştır. Aynı kuralın JavaScript olmadan da uygulanması için sunucuda kontrol edilmesi gerekir. Bir istek JavaScript tarafından devralındıktan sonra başarısız olursa tarayıcı otomatik olarak yerleşik gönderime dönmez; kullanıcıya hata ve yeniden deneme yolu sunulmalıdır.
+
+### JavaScript'ten formu göndermek gerektiğinde
+
+Bir işlem sonucunda form gönderimini JavaScript'ten başlatmak gerekirse `requestSubmit()` kullanılabilir:
+
+```js
+form.requestSubmit();
+```
+
+Bu yöntem, normal bir gönderim gibi yerleşik doğrulamayı çalıştırır ve form geçerliyse `submit` olayını tetikler. Buna karşılık `form.submit()` doğrulamayı ve `submit` olayını atlar; dolayısıyla yukarıdaki dinleyici de çalışmaz. Belirli bir gönderim düğmesinin davranışını kullanmak gerekiyorsa o düğme `requestSubmit(button)` ile belirtilebilir.
+
+Bu yaklaşım, JavaScript'i kullanmayı yasaklamaz. Formun temel görevini yerleşik davranışlarla kurup JavaScript'i gerektiğinde deneyimi geliştirmek için kullanmamızı sağlar. Gönderim sırasında ve sonrasında kullanıcıya ne gösterileceğini sonraki adımda ele alacağız.
