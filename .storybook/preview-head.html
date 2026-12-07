@@ -46,4 +46,15 @@
     :is(h2, h3, h4, h5, h6) {
         margin-bottom: 2px !important;
     }
+
+    @media print {
+        .docs-print-button {
+            display: none;
+        }
+
+        pre > div.docblock-source > div > div {
+            max-height: none;
+            overflow: visible !important;
+        }
+    }
 </style>
