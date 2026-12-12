@@ -1,0 +1,43 @@
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as ImageStories from './image.stories.js';
+
+<Meta of={ImageStories} name="Overview" />
+
+# Image
+
+Image, yerel bir `<img>` gösterir; dekoratif görselleri, responsive kaynakları ve yükleme hatasında alternatif metni destekler.
+
+Image'ı kullanan yapay zeka asistanları için hazırlanan <a href="llm-guides/image.md" rel="noopener noreferrer" download="image.md">kullanıcı ajanı kılavuzunu</a> indirebilirsiniz.
+
+## Örnek
+
+<Canvas of={ImageStories.PlaygroundStory} />
+
+## Temel kullanım
+
+```js
+import { Image } from 'custom-ui';
+
+if (!customElements.get('basic-img')) {
+    customElements.define('basic-img', Image);
+}
+```
+
+```html
+<basic-img
+    src="/images/landscape.jpg"
+    alt="Dağların üzerinde gün doğumu"
+    width="800"
+    height="450"
+    fallback-text="Görsel yüklenemedi."
+></basic-img>
+```
+
+- `src` zorunludur. Anlam taşıyan görsellere açıklayıcı `alt` verin; dekoratif görsellerde `decorative` kullanın.
+- Görsel yüklenemezse `fallback-text` verilmişse metin gösterilir, verilmemişse içteki `<img>` kalır.
+- `first-render` ilk bileşen render'ını, `load` ise görselin yüklenmesini bildirir; bunlar aynı şey değildir.
+- Storybook örneği derlenmiş paketi kullanır; kaynak kodla davranış farklıysa derlenmiş paketin güncellenmesi gerekebilir.
+
+## Bileşen API'si
+
+<ArgTypes of={ImageStories.Default} />

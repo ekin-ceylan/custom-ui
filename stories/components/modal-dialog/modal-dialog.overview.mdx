@@ -1,0 +1,52 @@
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as ModalDialogStories from './modal-dialog.stories.js';
+
+<Meta of={ModalDialogStories} name="Overview" />
+
+# Modal Dialog
+
+`modal-dialog`, içeriği yerel bir `<dialog>` içinde modal olarak gösterir. Varsayılan olarak bir kapatma düğmesi sunar; Escape ve arka plana tıklayarak kapatma ayrıca etkinleştirilir.
+
+ModalDialog'u kullanan ve özelleştiren yapay zeka asistanları için hazırlanan <a href="llm-guides/modal-dialog.md" rel="noopener noreferrer" download="modal-dialog.md">kullanıcı ajanı kılavuzunu</a> indirebilirsiniz. Tarayıcı dosyayı açarsa bağlantıya sağ tıklayıp “Bağlantıyı farklı kaydet” seçeneğini kullanabilirsiniz.
+
+## Örnek
+
+<Canvas of={ModalDialogStories.PlaygroundStory} />
+
+## Temel kullanım
+
+```js
+import { ModalDialog } from 'custom-ui';
+
+if (!customElements.get('modal-dialog')) {
+    customElements.define('modal-dialog', ModalDialog);
+}
+```
+
+```html
+<button id="open-settings" type="button">Ayarları aç</button>
+<modal-dialog id="settings" dialog:aria-labelledby="settings-title" esc-close backdrop-close>
+    <h2 id="settings-title">Ayarlar</h2>
+    <p>Ayarlarınızı buradan düzenleyebilirsiniz.</p>
+    <button type="button" data-role="close">Kapat</button>
+</modal-dialog>
+```
+
+```js
+const modal = document.querySelector('#settings');
+document.querySelector('#open-settings').addEventListener('click', () => modal.show());
+```
+
+Bileşen stilleri otomatik yüklemez; uygulamanız light DOM için uygun CSS sağlamalıdır. Varsayılan kapatma düğmesinin erişilebilir adı İngilizce `Close` değeridir.
+
+## Davranış ve erişilebilirlik
+
+- `show()` ve `hide()` veya `open` özelliğiyle açılıp kapatılır. `open` özniteliği başlangıç durumunu belirleyebilir.
+- `esc-close` ve `backdrop-close` varsayılan olarak kapalıdır. Varsayılan düğme veya dialog içindeki `data-role="close"` düğmesiyle kapatma her zaman kullanılabilir.
+- Kapanış animasyonu için yerel dialog hemen kapanmaz; `hide` olayı yaklaşık 300 ms sonra gönderilir. Yeniden açmadan önce bu olayı bekleyin.
+- `dialog:aria-labelledby` veya `dialog:aria-label` ile dialog'a erişilebilir bir ad verin. İçerik varsayılan yuvaya yerleştirilir; varsayılan uygulamada `footer` adlı bir yuva yoktur.
+- İçerik, erişilebilir ad ve odak davranışını hedef tarayıcılar ve yardımcı teknolojilerle doğrulayın.
+
+## Bileşen API'si
+
+<ArgTypes of={ModalDialogStories.Default} />

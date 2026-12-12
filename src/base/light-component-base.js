@@ -13,6 +13,7 @@ import SlotCollectorMixin from '../mixins/slot-collector-mixin.js';
  * - Keep page/global styles affecting the component (no style encapsulation).
  * - Provide `getScopedAttrs()` helper for attribute forwarding.
  * - Provide `dispatchCustomEvent()` helper for consistent custom event dispatching.
+ * - Dispatch `first-render` once during the first update, before subclass initialization necessarily completes.
  * - Provide a stable `componentName` for logs/errors (minify-safe).
  * - Because it extends `LitElement`, instances have `updateComplete`, `requestUpdate`, etc.
  * - `createRenderRoot()` returns `this`, so styles and DOM are not encapsulated.
@@ -40,7 +41,7 @@ export default class LightComponentBase extends mixins(LitElement, SlotCollector
     /** @override @protected */
     firstUpdated(changedProperties) {
         super.firstUpdated(changedProperties);
-        this.dispatchCustomEvent('load');
+        this.dispatchCustomEvent('first-render');
     }
 
     /**

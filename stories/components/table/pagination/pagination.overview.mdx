@@ -11,10 +11,12 @@ import * as PaginationStories from './pagination.stories.js';
 
 `pagination`, sayfa tabanlı gezinme için kullanılan erişilebilir ve özelleştirilebilir bir sayfalama bileşenidir. Sayfa sayısı birden büyük olduğunda görünür; tek sayfalı durumlarda kendini render etmez.
 
-`pagination` bir **Web Component (Custom Element)** olduğu için kullanılmadan önce _register_ edilmelidir. Bunun için `typed-ui` paketini projenize ekledikten sonra giriş noktasında aşağıdaki kodu çalıştırabilirsiniz:
+Pagination'ı kullanan yapay zeka asistanları için hazırlanan <a href="llm-guides/pagination.md" rel="noopener noreferrer" download="pagination.md">kullanıcı ajanı kılavuzunu</a> indirebilirsiniz.
+
+`pagination` bir **Web Component (Custom Element)** olduğu için kullanılmadan önce _register_ edilmelidir. Bunun için `custom-ui` paketini projenize ekledikten sonra giriş noktasında aşağıdaki kodu çalıştırabilirsiniz:
 
 ```js
-import { Pagination, defineComponent } from 'typed-ui';
+import { Pagination, defineComponent } from 'custom-ui';
 
 defineComponent('typed-pagination', Pagination);
 ```
@@ -22,7 +24,7 @@ defineComponent('typed-pagination', Pagination);
 Eğer `customElements.define` kullanmayı tercih ediyorsanız aynı kayıt şu şekilde de yapılabilir:
 
 ```js
-import { Pagination } from 'typed-ui';
+import { Pagination } from 'custom-ui';
 
 customElements.define('typed-pagination', Pagination);
 ```
@@ -43,6 +45,21 @@ Sayfalama metinleri ve landmark etiketi `aria-label` benzeri özelliklerle özel
 
 <Canvas of={PaginationStories.Initial} />
 
+### Sayfa değiştirme
+
+Bileşen sayfayı kendisi değiştirmez. `page-change-request` olayı istenen sayfayı `event.detail.page` içinde bildirir; uygulama veriyi güncelleyip `currentPage` değerini atamalıdır.
+
+```js
+const pagination = document.querySelector('typed-pagination');
+pagination.addEventListener('page-change-request', event => {
+    const requestedPage = event.detail.page;
+    pagination.currentPage = requestedPage;
+    // Uygulamanın sayfa içeriğini de güncelleyin.
+});
+```
+
+Bileşen light DOM kullanır ve kendi stilini yüklemez; uygulamanız uygun CSS sağlamalıdır.
+
 ## Erişilebilirlik
 
 ### Ekran Okuyucu Desteği
@@ -57,7 +74,7 @@ Sayfalama metinleri ve landmark etiketi `aria-label` benzeri özelliklerle özel
 ### Klavye Desteği
 
 - Sayfalama içindeki tüm etkileşimli kontroller `<button>` olduğu için `Tab` ile sırayla odaklanılabilir. `<button>` yerine `<a>` elementi kullanıldığında da aynı durum geçerli olur.
-- `Enter` ve `Space` ile aktif sayfa seçimi yapılır.
+- `Enter` ve `Space` ile odaklanılan kullanılabilir sayfa düğmesi seçilir.
 - Geçerli sayfa için `disabled` durumu kullanıldığı için aktif sayfa ve ulaşılamayan yön kontrolleri klavye odağından çıkar.
 - Üç nokta (`...`) elementi etkileşimli değildir; bu nedenle klavye odağı almaz.
 - Klavye sırası, DOM sırasıyla aynıdır. Bu yüzden görsel sıra ile DOM sırasını aynı tutmak önemlidir.
@@ -91,10 +108,12 @@ html`<nav aria-label=${this.ariaLabel}>
 
 Özelleştirilebilen temel noktalar şunlardır:
 
-- **`renderFirstItem()`:** İlk eleman. Varsayılan olarak ilk sayfaya yönlediren `<<` simgeli bağlantıyı üretir.
-- **`renderSecondItem()`:** İlk eleman. Varsayılan olarak bir önceki sayfaya yönlendiren `<` simgeli bağlantıyı üretir.
-- **`renderPageLink(pageNo)`:** Sayfa numarası düğmesini üretir.
-- **`renderAdornment()`:** Sayfa numaralarının arasına ek bilgi yerleştirmek için kullanılır. Öntanımlı içeriği: `nothing`
+- **`renderFirstItem()`:** İlk eleman. Varsayılan olarak ilk sayfa için `<<` simgeli düğmeyi üretir.
+- **`renderSecondItem()`:** İkinci eleman. Varsayılan olarak bir önceki sayfa için `<` simgeli düğmeyi üretir.
+- **`renderSecondLastItem()` ve `renderLastItem()`:** Sonraki ve son sayfa düğmelerini üretir.
+- **`renderPageItem(pageNo)`:** Sayfa numarası düğmesini üretir.
+- **`renderEllipsis()`:** Görünmeyen sayfalar için gösterilen üç noktayı üretir.
+- **`renderAdornment()`:** Sayfa numaralarından sonra ek bilgi yerleştirmek için kullanılır. Öntanımlı içeriği: `nothing`
 
 Bu yapı sayesinde:
 
@@ -118,7 +137,7 @@ Bunun için yeni bir _component_ oluşturmadan aşağıdaki yöntem kullanılabi
 ```js
 page.addEventListener('page-change-request', event => {
     const { page: newPage } = event.detail;
-    const siblingCount = newPage > 16 || newPage < 5 ? Math.max(newPage - 16, 5 - newPage) : 1;
+    const siblingCount = newPage > 17 || newPage < 4 ? Math.max(newPage - 17, 4 - newPage) : 1;
     const target = event.target;
     target.currentPage = newPage;
     target.siblingCount = siblingCount;
@@ -134,7 +153,7 @@ Bu tasarımda
 
 <Canvas of={PaginationStories.CustomPagination_2} />
 
-Bunu gerçekleştirmek için aşağıda görüldüğü gibi yeri bir _component_ oluşturmak gerekir.
+Bunu gerçekleştirmek için aşağıda görüldüğü gibi yeni bir _component_ oluşturulabilir. Örnek, gösterilen düğme sayısını toplam sayfa sayısıyla sınırlar.
 
 ```js
 class CustomPagination2 extends Pagination {
@@ -151,8 +170,8 @@ class CustomPagination2 extends Pagination {
     // Render edilecek butonların listesi. Daima aynı sayıda olacak şekilde ayarlandı.
     get visiblePages() {
         const siblingCount = Math.max(0, Number(this.siblingCount) || 0);
-        const length = 2 * siblingCount + 1;
-        const min = Math.min(Math.max(this.normalizedCurrentPage - siblingCount, 1), this.normalizedPageCount - length + 1);
+        const length = Math.min(this.normalizedPageCount, 2 * siblingCount + 1);
+        const min = Math.max(1, Math.min(this.normalizedCurrentPage - siblingCount, this.normalizedPageCount - length + 1));
 
         return Array.from({ length }, (_value, index) => min + index);
     }
@@ -233,9 +252,12 @@ Url paylaşma ihtiyacı olan durumlarda `<button>` yerine `<a>` elementini kulla
 
 <Canvas of={PaginationStories.CustomPagination_5} />
 
-Burada sayfalar birer bağlantı olduğu için `event` yaymak ve dinlemek şart değildir.
+Yukarıdaki Storybook örneği `requestPage()` kullandığı için bağlantının varsayılan gezinmesi engellenir ve uygulamanın olayı işlemesi gerekir. Gerçek URL gezinmesi için aşağıdaki gibi `requestPage()` çağırmayan bağlantılar kullanılabilir. `<a>` üzerinde `disabled` çalışmadığından sınırdaki kullanılamayan kontroller bağlantı yerine metin olarak gösterilir.
 
 ```js
+import { Pagination } from 'custom-ui';
+import { html, nothing } from 'lit';
+
 class CustomPagination5 extends Pagination {
     renderFirstItem() {
         return nothing;
@@ -246,35 +268,26 @@ class CustomPagination5 extends Pagination {
     }
 
     renderSecondItem() {
-        const ariaDisabled = this.isFirstPage ? 'true' : 'false';
         const pageNo = this.normalizedCurrentPage - 1;
-        const ariaLabel = stringFormat(this.prevPageLabel, pageNo);
-
-        return html`<a href="?page=${pageNo}" aria-label=${ariaLabel} aria-disabled=${ariaDisabled} ?disabled=${this.isFirstPage} @click=${e => this.requestPage(pageNo, e)}>
-            &lt; Önceki
-        </a>`;
+        if (this.isFirstPage) return html`<span aria-disabled="true">Önceki</span>`;
+        return html`<a href="?page=${pageNo}" aria-label=${this.prevPageLabel.replaceAll('{0}', String(pageNo))}>Önceki</a>`;
     }
 
     renderSecondLastItem() {
-        const ariaDisabled = this.isLastPage ? 'true' : 'false';
         const pageNo = this.normalizedCurrentPage + 1;
-        const ariaLabel = stringFormat(this.nextPageLabel, pageNo);
-
-        return html`<a href="?page=${pageNo}" aria-label=${ariaLabel} aria-disabled=${ariaDisabled} ?disabled=${this.isLastPage} @click=${e => this.requestPage(pageNo, e)}>
-            Sonraki &gt;
-        </a>`;
+        if (this.isLastPage) return html`<span aria-disabled="true">Sonraki</span>`;
+        return html`<a href="?page=${pageNo}" aria-label=${this.nextPageLabel.replaceAll('{0}', String(pageNo))}>Sonraki</a>`;
     }
 
-    renderPageLink(pageNo) {
+    renderPageItem(pageNo) {
         const isActive = this.normalizedCurrentPage === pageNo;
-        const ariaCurrent = isActive ? 'page' : nothing;
-        const ariaDisabled = isActive ? 'true' : 'false';
-        const ariaLabel = stringFormat(this.pageLabel, pageNo);
-
-        return html`<a href="?page=${pageNo}" aria-label=${ariaLabel} aria-current=${ariaCurrent} aria-disabled=${ariaDisabled} ?disabled=${isActive}> ${pageNo} </a>`;
+        const ariaLabel = this.pageLabel.replaceAll('{0}', String(pageNo));
+        return html`<a href="?page=${pageNo}" aria-label=${ariaLabel} aria-current=${isActive ? 'page' : nothing}>${pageNo}</a>`;
     }
 }
 ```
+
+Alt sınıfı farklı bir özel element adıyla kaydedin. URL'deki `page` değerini okuyup içeriği ve `currentPage` değerini güncellemek uygulamanın sorumluluğundadır.
 
 ### 6. Tasarım
 

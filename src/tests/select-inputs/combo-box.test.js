@@ -443,6 +443,7 @@ describe('ComboBox - Extended interaction behavior', () => {
         expect(getOptionDivs(fixture).map(option => option.dataset.value)).toEqual(['a', 'i']);
     });
 
+    // Reason: Not a case for this popover implementation
     it.skip('synchronizes component state when the native popover is dismissed', async () => {
         const fixture = await initComboBox('<combo-box field-id="city" label="City"><option value="a">Ankara</option></combo-box>');
         const listbox = fixture.host.querySelector('div[role="listbox"]');

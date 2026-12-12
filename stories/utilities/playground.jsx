@@ -24,8 +24,8 @@ const Playground = ({ playgroundStory, sideControl = false }) => {
                                 fill="currentColor"
                             ></path>
                             <path
-                                fill-rule="evenodd"
-                                clip-rule="evenodd"
+                                fillRule="evenodd"
+                                clipRule="evenodd"
                                 d="M1.5 13.004a.5.5 0 01-.5-.5v-11a.5.5 0 01.5-.5h11a.5.5 0 01.5.5v11a.5.5 0 01-.5.5h-11zm.5-1v-10h6v10H2zm7-10h3v10H9v-10z"
                                 fill="currentColor"
                             ></path>
@@ -51,8 +51,8 @@ const Playground = ({ playgroundStory, sideControl = false }) => {
                                 fill="currentColor"
                             ></path>
                             <path
-                                fill-rule="evenodd"
-                                clip-rule="evenodd"
+                                fillRule="evenodd"
+                                clipRule="evenodd"
                                 d="M1 1.504a.5.5 0 01.5-.5h11a.5.5 0 01.5.5v11a.5.5 0 01-.5.5h-11a.5.5 0 01-.5-.5v-11zm1 6.5v-6h10v6H2zm10 1v3H2v-3h10z"
                                 fill="currentColor"
                             ></path>

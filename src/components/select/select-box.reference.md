@@ -113,8 +113,10 @@
 - Keyboard behavior:
     - `Enter`/`Space` keydown sets `isOpen = true`.
     - `Escape`/`Tab`/`Enter` keyup sets `isOpen = false`.
+    - When `readonly` is set, selection keys and printable type-ahead keys are prevented; Tab, Escape, and standard shortcuts remain available.
 - Mouse behavior:
     - `mousedown` toggles open state.
+    - When `readonly` is set, primary-button `mousedown` is canceled and focuses the select without opening it.
     - `mouseup` closes according to option-target/flag logic.
 - Closed/open differences:
     - `isOpen` is reflected only through internal state and data attributes (`?data-open`) for styling/behavior hooks.
@@ -125,6 +127,8 @@
     - Label-linking via `for`/`id` and `aria-labelledby` when visible label is used.
     - `aria-label` used when `hide-label` is active.
     - `aria-required` is always set (`'true'` or `'false'`).
+    - `aria-readonly="true"` is set on the select when `readonly` is enabled. Touch and direct selection changes are not yet blocked.
+    - The dropdown indicator is omitted while `readonly` is enabled.
     - `aria-errormessage` is set only in required/error state as rendered by input-base flow.
     - `aria-invalid` mirrors invalid state.
     - Option/optgroup `aria-*` values can come from `ariaset` in property payload and from slotted DOM ARIA extraction.
