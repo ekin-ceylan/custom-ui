@@ -1,5 +1,25 @@
 import { Meta, Markdown } from '@storybook/addon-docs/blocks';
 
-<Meta title="Guides/Slot Desteği" />
+<Meta title="Kılavuzlar/Slot Desteği" />
 
 # Slot Desteği
+
+## Property içeriğini string olarak aktarma
+
+`prop` içeriği varsayılan olarak elementin kendisiyle, template kullanıldığında
+ise template içindeki node dizisiyle aktarılır. Aynı elementte `slot` da varsa
+`prop` önceliklidir.
+
+String bekleyen property'ler için `prop-type="string"` kullanın:
+
+```html
+<text-area label="Description">
+    <template prop="value" prop-type="string"><p>Merhaba</p></template>
+</text-area>
+```
+
+Elementler `outerHTML`, metin node'ları `textContent` üzerinden birleştirilir.
+Boşluklar korunur, yorumlar atlanır. Template dışındaki bir elementte elementin
+kendi markup'ı da string'e dahil edilir. `prop`, `slot` ve `prop-type`
+attribute'ları aktarılan elementten kaldırılır. Bu dönüşüm sanitizasyon yapmaz.
+Desteklenmeyen `prop-type` değerleri hata oluşturur.

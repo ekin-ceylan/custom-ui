@@ -1,4 +1,4 @@
-import Pagination from '../../components/table/pagination.js';
+import Pagination from '../../components/collection/pagination.js';
 
 defineElement('typed-pagination', Pagination);
 

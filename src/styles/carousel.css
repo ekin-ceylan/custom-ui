@@ -1,0 +1,79 @@
+typed-carousel {
+    display: block;
+    min-inline-size: 0;
+}
+
+typed-carousel > [data-role='viewport'] {
+    overflow-x: clip;
+}
+
+typed-carousel > [data-role='viewport'][data-draggable] {
+    cursor: grab;
+    touch-action: pan-y pinch-zoom;
+}
+
+typed-carousel > [data-role='viewport'][data-dragging] {
+    cursor: grabbing;
+    user-select: none;
+}
+
+typed-carousel > [data-role='viewport'] > [data-role='track'] {
+    display: flex;
+    gap: 2%;
+}
+
+typed-carousel > [data-role='viewport'][data-draggable] > [data-role='track'] {
+    transform: translateX(var(--carousel-offset, 0px));
+}
+
+typed-carousel > [data-role='viewport'] > [data-role='track'][data-animated] {
+    transition: transform 0.7s ease;
+}
+
+typed-carousel > [data-role='viewport'] > [data-role='track'] > * {
+    box-sizing: border-box;
+    flex: 0 0 86%;
+    min-inline-size: 0;
+}
+
+typed-carousel > [data-role='viewport'] > [data-role='track'] > [hidden] {
+    display: none;
+}
+
+typed-carousel > [data-role='viewport'] > [data-role='track']:not(:has(> :not([hidden]) ~ :not([hidden]))) > * {
+    flex-basis: 100%;
+}
+
+@media (min-width: 768px) {
+    typed-carousel > [data-role='viewport'] > [data-role='track'] > * {
+        flex-basis: 43%;
+    }
+
+    typed-carousel > [data-role='viewport'] > [data-role='track']:not(:has(> :not([hidden]) ~ :not([hidden]))) > * {
+        flex-basis: 50%;
+    }
+}
+
+@media (min-width: 992px) {
+    typed-carousel > [data-role='viewport'],
+    typed-carousel > [data-role='viewport'][data-draggable] {
+        overflow: visible;
+        cursor: auto;
+        touch-action: auto;
+    }
+
+    typed-carousel > [data-role='viewport'] > [data-role='track'],
+    typed-carousel > [data-role='viewport'][data-draggable] > [data-role='track'] {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px 2%;
+        transform: none;
+        transition: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    typed-carousel > [data-role='viewport'] > [data-role='track'][data-animated] {
+        transition: none;
+    }
+}

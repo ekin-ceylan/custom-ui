@@ -16,16 +16,101 @@
         <link rel="stylesheet" href="./src/styles/dialog.css" />
         <link rel="stylesheet" href="./src/styles/rich-text.css" />
         <link rel="stylesheet" href="./src/styles/table.css" />
+        <link rel="stylesheet" href="./src/styles/carousel.css" />
         <title>Custom Textbox Test</title>
         <style>
             text-area {
                 display: flex;
                 flex-direction: column;
             }
+
+            .carousel-demo article {
+                display: grid;
+                align-content: start;
+                gap: 12px;
+                min-height: 160px;
+                padding: 20px;
+                border: 1px solid #cbd5e1;
+                border-radius: 12px;
+                background: #f8fafc;
+            }
+
+            .carousel-demo article > * {
+                margin: 0;
+            }
+
+            #carousel-demo-pagination {
+                --pgn-bg-color: transparent;
+                --pgn-bg-hover: transparent;
+                --pgn-bg-active: transparent;
+                --pgn-bg-disabled: transparent;
+                --pgn-border-color: transparent;
+                --pgn-height: 24px;
+                --pgn-min-width: 24px;
+                --pgn-padding-x: 0;
+                --pgn-font-size: 0;
+                --pgn-outline-width: 2px;
+                --pgn-outline-offset: -2px;
+                display: none;
+            }
+
+            #carousel-demo-pagination:has(> nav) {
+                display: flex;
+                justify-content: center;
+                margin-block-start: 6px;
+            }
+
+            #carousel-demo-pagination > nav > ul > li:is(:nth-child(-n + 2), :nth-last-child(-n + 2)) {
+                display: none;
+            }
+
+            #carousel-demo-pagination button::before {
+                inline-size: 8px;
+                block-size: 8px;
+                border-radius: 50%;
+                background: #9b9b9b;
+                content: '';
+            }
+
+            #carousel-demo-pagination button[aria-current='page']::before {
+                background: #095faa;
+            }
         </style>
     </head>
 
     <body>
+        <section class="carousel-demo">
+            <h2 id="carousel-demo-title">Servis paketleri</h2>
+            <typed-carousel id="carousel-demo-cards" role="region" aria-labelledby="carousel-demo-title">
+                <article>
+                    <h3>Temel</h3>
+                    <p>Kaporta ve boya kontrolü</p>
+                    <label><input type="radio" name="carousel-package" value="basic" /> Paketi seç</label>
+                </article>
+                <article>
+                    <h3>Temel Plus</h3>
+                    <p>Fren ve lastik kontrolü</p>
+                    <label><input type="radio" name="carousel-package" value="basic-plus" /> Paketi seç</label>
+                </article>
+                <article>
+                    <h3>Full</h3>
+                    <p>Motor ve süspansiyon kontrolü</p>
+                    <label><input type="radio" name="carousel-package" value="full" /> Paketi seç</label>
+                </article>
+                <article>
+                    <h3>Full Plus</h3>
+                    <p>Motor performans ölçümü</p>
+                    <label><input type="radio" name="carousel-package" value="full-plus" /> Paketi seç</label>
+                </article>
+                <article>
+                    <h3>Premium</h3>
+                    <p>Ayrıntılı ekspertiz raporu</p>
+                    <label><input type="radio" name="carousel-package" value="premium" /> Paketi seç</label>
+                </article>
+            </typed-carousel>
+            <typed-pagination id="carousel-demo-pagination" aria-label="Kart sayfaları" page-label="{0}. kart sayfasına git" sibling-count="4"></typed-pagination>
+        </section>
+
         <form>
             <h2>Çalışanlar</h2>
             <p>Tekli sıralama için başlığa, çoklu sıralama için Ctrl tuşuyla başlıklara tıklayın. Üçüncü tıklama sıralamayı kaldırır.</p>
@@ -55,6 +140,20 @@
         <script type="module" src="./src/main.js"></script>
         <script type="module">
             import { html } from 'lit';
+
+            const carousel = document.querySelector('#carousel-demo-cards');
+            const pagination = document.querySelector('#carousel-demo-pagination');
+
+            function syncCarouselPagination() {
+                pagination.currentPage = carousel.currentPage;
+                pagination.pageCount = carousel.pageCount;
+            }
+
+            carousel.addEventListener('page-change', syncCarouselPagination);
+            pagination.addEventListener('page-change-request', event => {
+                carousel.currentPage = event.detail.page;
+            });
+            syncCarouselPagination();
 
             const table = document.querySelector('#employees-table');
 

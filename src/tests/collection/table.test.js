@@ -1,6 +1,6 @@
 import { html } from 'lit';
 import userEvent from '@testing-library/user-event';
-import DataTable from '../../components/table/data-table.js';
+import DataTable from '../../components/collection/data-table.js';
 import TableField from '../../models/TableField.js';
 
 defineElement('t-table', DataTable);
