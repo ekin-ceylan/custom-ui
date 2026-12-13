@@ -1,0 +1,91 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks';
+import * as CarouselStories from './carousel.stories.js';
+
+<Meta of={CarouselStories} name="Overview" />
+
+# Carousel
+
+`Carousel`, doğrudan alt elementlerini birer kart olarak gösteren responsive bir bileşendir. Varsayılan stillerde 992 pikselden dar ekranlarda kartlar sürüklenerek kaydırılır; daha geniş ekranlarda üç sütunlu grid görünümü kullanılır.
+
+## İlk örnek
+
+<Canvas of={CarouselStories.Default} />
+
+```js
+import { Carousel, defineComponent } from 'custom-ui';
+
+defineComponent('typed-carousel', Carousel);
+```
+
+```html
+<typed-carousel class="slider">
+    <article>
+        <h3>Defter</h3>
+        <p>Günlük notlarınız için.</p>
+    </article>
+    <article>
+        <h3>Kalem</h3>
+        <p>Yazı ve çizim için.</p>
+    </article>
+    <article>
+        <h3>Ajanda</h3>
+        <p>Haftalık planlarınız için.</p>
+    </article>
+    <article>
+        <h3>Silgi</h3>
+        <p>Hataları temizlemek için.</p>
+    </article>
+    <article>
+        <h3>Cetvel</h3>
+        <p>Düzgün çizgiler için.</p>
+    </article>
+    <article>
+        <h3>Kalemtıraş</h3>
+        <p>Kalemleri açmak için.</p>
+    </article>
+</typed-carousel>
+```
+
+Bu örnek her ekran genişliğinde kaydırmalı görünür. Bunun için `src/styles/carousel.css` dosyasına ek olarak geniş ekranlardaki grid görünümünü `slider` sınıfı için kapatan aşağıdaki CSS kullanılır:
+
+```css
+/* Keeps the carousel in sliding mode on wide screens. */
+@media (min-width: 992px) {
+    typed-carousel.slider > [data-role='viewport'] {
+        overflow-x: clip;
+    }
+
+    typed-carousel.slider > [data-role='viewport'][data-draggable] {
+        cursor: grab;
+        touch-action: pan-y pinch-zoom;
+    }
+
+    typed-carousel.slider > [data-role='viewport'][data-dragging] {
+        cursor: grabbing;
+    }
+
+    typed-carousel.slider > [data-role='viewport'] > [data-role='track'],
+    typed-carousel.slider > [data-role='viewport'][data-draggable] > [data-role='track'] {
+        display: flex;
+        gap: 2%;
+    }
+
+    typed-carousel.slider > [data-role='viewport'][data-draggable] > [data-role='track'] {
+        transform: translateX(var(--carousel-offset, 0px));
+    }
+
+    typed-carousel.slider > [data-role='viewport'][data-draggable] > [data-role='track'][data-animated] {
+        transition: transform 0.7s ease;
+    }
+
+    typed-carousel.slider > [data-role='viewport'] > [data-role='track'] > * {
+        flex-basis: 27%;
+    }
+}
+
+@media (min-width: 992px) and (prefers-reduced-motion: reduce) {
+    typed-carousel.slider > [data-role='viewport'][data-draggable] > [data-role='track'][data-animated] {
+        transition: none;
+    }
+}
+```

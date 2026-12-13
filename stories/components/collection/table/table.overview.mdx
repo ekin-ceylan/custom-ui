@@ -1,0 +1,35 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks';
+import * as TableStories from './table.stories.js';
+
+<Meta of={TableStories} name="Overview" />
+
+# Table
+
+`DataTable`, verileri sütun tanımlarıyla bir HTML tablosunda gösterir. `fields` sütunları, `items` satırları belirler; bu diziler JavaScript property'leri olarak atanır. Sayfalama bileşenin kapsamı dışındadır.
+
+## İlk örnek
+
+<Canvas of={TableStories.Default} />
+
+```js
+import { DataTable, defineComponent } from 'custom-ui';
+
+defineComponent('t-table', DataTable);
+
+const table = document.querySelector('t-table');
+table.fields = [
+    { key: 'name', label: 'Ürün' },
+    { key: 'price', label: 'Fiyat (TL)', tdClass: 'numeric', thClass: 'numeric' },
+];
+table.items = [
+    { name: 'Defter', price: 80 },
+    { name: 'Kalem', price: 25 },
+    { name: 'Ajanda', price: 150 },
+];
+```
+
+```html
+<t-table table:aria-label="Ürünler"></t-table>
+```
+
+Örnekteki görünüm için repodaki `src/styles/table.css` stil dosyasını uygulamanıza dahil edin. `table:` önekli attribute'lar içteki `<table>` elementine aktarılır.

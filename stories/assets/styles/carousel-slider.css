@@ -1,0 +1,39 @@
+/* Keeps the carousel in sliding mode on wide screens. */
+@media (min-width: 992px) {
+    typed-carousel.slider > [data-role='viewport'] {
+        overflow-x: clip;
+    }
+
+    typed-carousel.slider > [data-role='viewport'][data-draggable] {
+        cursor: grab;
+        touch-action: pan-y pinch-zoom;
+    }
+
+    typed-carousel.slider > [data-role='viewport'][data-dragging] {
+        cursor: grabbing;
+    }
+
+    typed-carousel.slider > [data-role='viewport'] > [data-role='track'],
+    typed-carousel.slider > [data-role='viewport'][data-draggable] > [data-role='track'] {
+        display: flex;
+        gap: 2%;
+    }
+
+    typed-carousel.slider > [data-role='viewport'][data-draggable] > [data-role='track'] {
+        transform: translateX(var(--carousel-offset, 0px));
+    }
+
+    typed-carousel.slider > [data-role='viewport'][data-draggable] > [data-role='track'][data-animated] {
+        transition: transform 0.7s ease;
+    }
+
+    typed-carousel.slider > [data-role='viewport'] > [data-role='track'] > * {
+        flex-basis: 27%;
+    }
+}
+
+@media (min-width: 992px) and (prefers-reduced-motion: reduce) {
+    typed-carousel.slider > [data-role='viewport'][data-draggable] > [data-role='track'][data-animated] {
+        transition: none;
+    }
+}
