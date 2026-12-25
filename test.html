@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="tr">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>SC-1005 - Slot yanındaki binding</title>
+        <link rel="stylesheet" href="./src/styles/input.css" />
+        <style>
+            body {
+                font-family: system-ui, sans-serif;
+                margin: 16px;
+            }
+            section {
+                margin-bottom: 16px;
+                padding: 8px;
+                border: 1px solid #ccc;
+            }
+            [data-role='box-body'] {
+                margin: 4px 0;
+                padding: 4px;
+                border: 1px dashed darkorange;
+            }
+            [data-role='box-body'][data-tone='warning'] {
+                background: #fff3cd;
+            }
+            [data-role='box-body'][data-tone='info'] {
+                background: #d6ecff;
+            }
+            [data-role='content'] {
+                background: #ffe08a;
+            }
+            #log {
+                padding: 8px;
+                background: #f5f5f5;
+                font: 13px/1.5 monospace;
+                white-space: pre-wrap;
+            }
+        </style>
+    </head>
+
+    <body>
+        <h3>SC-1005: Slot'un hemen önündeki binding</h3>
+
+        <section>
+            <h4>1) Sorunlu: <code>&lt;div&gt;${prefix}&lt;slot&gt;&lt;/slot&gt;&lt;/div&gt;</code></h4>
+            <sc-adjacent-box id="adjacent" prefix="test"><span data-role="content">content</span></sc-adjacent-box>
+            <button data-target="adjacent" data-prop="prefix" data-value="Note: ">prefix = "Note: "</button>
+            <button data-target="adjacent" data-prop="prefix" data-value="Info: ">prefix = "Info: "</button>
+            <button data-target="adjacent" data-prop="tone" data-value="warning">tone = warning</button>
+            <button data-target="adjacent" data-prop="tone" data-value="info">tone = info</button>
+        </section>
+
+        <section>
+            <h4>2) Sarmalanmış: <code>&lt;div&gt;&lt;span&gt;${prefix}&lt;/span&gt;&lt;slot&gt;&lt;/slot&gt;&lt;/div&gt;</code></h4>
+            <sc-wrapped-box id="wrapped"><span data-role="content">content</span></sc-wrapped-box>
+            <button data-target="wrapped" data-prop="prefix" data-value="Note: ">prefix = "Note: "</button>
+            <button data-target="wrapped" data-prop="prefix" data-value="Info: ">prefix = "Info: "</button>
+            <button data-target="wrapped" data-prop="tone" data-value="warning">tone = warning</button>
+            <button data-target="wrapped" data-prop="tone" data-value="info">tone = info</button>
+        </section>
+
+        <div id="log"></div>
+
+        <script type="module">
+            import { html } from 'lit';
+            import LightComponentBase from './src/base/light-component-base.js';
+
+            const logEl = document.getElementById('log');
+            const log = message => (logEl.textContent += `${message}\n`);
+
+            class AdjacentBox extends LightComponentBase {
+                static properties = { tone: { type: String }, prefix: { type: String } };
+
+                render() {
+                    return html`<div data-role="box-body" data-tone=${this.tone ?? ''}>${this.prefix ?? ''}<slot>box fallback</slot></div>`;
+                }
+            }
+
+            class WrappedBox extends LightComponentBase {
+                static properties = { tone: { type: String }, prefix: { type: String } };
+                constructor() {
+                    super();
+                    this.prefix = '';
+                }
+
+                render() {
+                    return html`<div data-role="box-body" data-tone=${this.tone ?? ''}><span>${this.prefix ?? ''}</span><slot>box fallback</slot></div>`;
+                }
+            }
+
+            customElements.define('sc-adjacent-box', AdjacentBox);
+            customElements.define('sc-wrapped-box', WrappedBox);
+
+            function describe(host) {
+                const body = host.querySelector(':scope > [data-role="box-body"]');
+                return `body metni="${body?.textContent.trim()}" | data-tone="${body?.dataset.tone ?? ''}"`;
+            }
+
+            document.addEventListener('click', async event => {
+                const button = event.target.closest('button[data-target]');
+                if (!button) return;
+
+                const host = document.getElementById(button.dataset.target);
+                host[button.dataset.prop] = button.dataset.value;
+
+                try {
+                    await host.updateComplete;
+                    log(`✔ ${host.id}: ${button.dataset.prop} = "${button.dataset.value}" → ${describe(host)}`);
+                } catch (error) {
+                    log(`✘ ${host.id}: ${button.dataset.prop} = "${button.dataset.value}" → HATA: ${error.message}`);
+                }
+            });
+
+            await Promise.all([document.getElementById('adjacent').updateComplete, document.getElementById('wrapped').updateComplete]);
+            log(`Başlangıç → adjacent: ${describe(document.getElementById('adjacent'))}`);
+            log(`Başlangıç → wrapped: ${describe(document.getElementById('wrapped'))}`);
+        </script>
+    </body>
+</html>

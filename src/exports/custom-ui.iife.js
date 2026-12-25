@@ -17,6 +17,7 @@ export { default as Keys } from '../enums/Keys.js';
 export { default as Option } from '../models/Option.js';
 export { default as OptionGroup } from '../models/OptionGroup.js';
 export { default as WarningField } from '../models/WarningField.js';
+export { default as TableField } from '../models/TableField.js';
 
 // Base Classes
 export { default as LightComponentBase } from '../base/light-component-base.js';
@@ -67,3 +68,6 @@ export { default as UrlLink } from '../components/button/url-link.js';
 export { default as CustomOption } from '../components/parts/custom-option.js';
 export { default as CustomOptgroup } from '../components/parts/custom-optgroup.js';
 export { default as Suggestion } from '../components/parts/suggestion-option.js';
+export { default as TableColumn } from '../components/parts/table-column.js';
+export { default as TableRow } from '../components/parts/table-row.js';
+export { default as TableCell } from '../components/parts/table-cell.js';

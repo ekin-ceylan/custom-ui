@@ -2,8 +2,12 @@ import { html, nothing } from 'lit';
 import { triangle } from '../../modules/icons.js';
 import { spread } from '../../modules/spread.js';
 import LightComponentBase from '../../base/light-component-base.js';
+import TableField from '../../models/TableField.js';
+import TableColumn from '../parts/table-column.js';
+import TableRow from '../parts/table-row.js';
+import TableCell from '../parts/table-cell.js';
 
-/** @typedef {import('../../models/TableField.js').TableFieldConfig} TableField */
+/** @typedef {import('../../models/TableField.js').TableFieldConfig} TableFieldConfig */
 /** @typedef {{column: string, direction: 'asc' | 'desc'}} TableSort */
 
 /**
@@ -12,8 +16,17 @@ import LightComponentBase from '../../base/light-component-base.js';
  * verinin sıralanması ve durumun güncellenmesi tüketiciye aittir.
  * `table:` önekli attribute'lar render sırasında içteki table elemanına aktarılır.
  * `field.cellRenderer({ field, item, value, index })` hücre içeriğini özelleştirir.
+ * İlk render'da `table-column` ve `table-row`/`table-cell` içerikleri, ilgili property boşsa
+ * `fields` ve `items` değerlerine dönüştürülür. Hücre içerikleri render edilen hücreye taşınır.
  */
 export default class DataTable extends LightComponentBase {
+    /** @type {TableColumn[]} */
+    #slotColumns = [];
+    /** @type {TableRow[]} */
+    #slotRows = [];
+    /** @type {WeakMap<object, Map<string, ChildNode[]>>} */
+    #slotCellContents = new WeakMap();
+
     static get properties() {
         return {
             fields: { attribute: false },
@@ -25,7 +38,7 @@ export default class DataTable extends LightComponentBase {
     constructor() {
         super();
 
-        /** @type {TableField[]} */
+        /** @type {TableFieldConfig[]} */
         this.fields = [];
         /** @type {Record<string, unknown>[]} */
         this.items = [];
@@ -34,6 +47,30 @@ export default class DataTable extends LightComponentBase {
     }
 
     // TODO: PROP VALIDATOR EKLE
+
+    /** @override @protected */
+    validateNode(node, slotName) {
+        if (slotName != 'default') return true;
+
+        if (node instanceof TableColumn) this.#slotColumns.push(node);
+        else if (node instanceof TableRow) this.#slotRows.push(node);
+
+        return false;
+    }
+
+    /** @inheritdoc */
+    afterSlotsBinded() {
+        if (this.#slotColumns.length && !this.fields.length) {
+            this.fields = this.#slotColumns.map(column => new TableField(column));
+        }
+
+        if (this.#slotRows.length && !this.items.length) {
+            this.items = this.#slotRows.map(row => this.#parseRow(row));
+        }
+
+        this.#slotColumns = [];
+        this.#slotRows = [];
+    }
 
     /** @override @param {Map<string, any>} changedProperties */
     willUpdate(changedProperties) {
@@ -76,7 +113,7 @@ export default class DataTable extends LightComponentBase {
     }
 
     /**
-     * @param {TableField} field
+     * @param {TableFieldConfig} field
      * @param {Record<string, unknown>} item
      * @param {number} index
      */
@@ -84,7 +121,14 @@ export default class DataTable extends LightComponentBase {
         const value = item[field.key];
         const style = field.tdStyle ?? nothing;
         const className = field.tdClass ?? nothing;
-        const content = field.cellRenderer === undefined ? value : field.cellRenderer({ field, item, value, index });
+        const slotContent = this.#slotCellContents.get(item)?.get(field.key);
+        let content = value;
+
+        if (field.cellRenderer !== undefined) {
+            content = field.cellRenderer({ field, item, value, index });
+        } else if (slotContent) {
+            content = slotContent;
+        }
 
         return html`<td style=${style} class=${className}>${content}</td>`;
     }
@@ -108,11 +152,35 @@ export default class DataTable extends LightComponentBase {
     /**
      * Dispatches a sort request with the current sort criteria.
      * @param {string} sortKey
-     * @param {TableField} field
+     * @param {TableFieldConfig} field
      * @param {MouseEvent} event
      */
     requestSort(sortKey, field, event) {
         this.dispatchCustomEvent('sort-click', event, { column: sortKey, field, sort: this.sort.map(entry => ({ ...entry })) });
+    }
+
+    /**
+     * Converts a markup row to an item and keeps its cell contents for rendering.
+     * @param {TableRow} row
+     * @returns {Record<string, unknown>}
+     */
+    #parseRow(row) {
+        /** @type {Record<string, unknown>} */
+        const item = {};
+        /** @type {Map<string, ChildNode[]>} */
+        const contents = new Map();
+        const cells = Array.from(row.children).filter(cell => cell instanceof TableCell);
+
+        cells.forEach((cell, index) => {
+            const key = cell.key || this.fields[index]?.key;
+            if (!key) return;
+
+            item[key] = cell.value;
+            contents.set(key, Array.from(cell.childNodes));
+        });
+
+        this.#slotCellContents.set(item, contents);
+        return item;
     }
 
     render() {

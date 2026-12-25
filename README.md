@@ -162,6 +162,7 @@ npm run preview
 
 Notes:
 
+- Open [the carousel demo](./text.html#carousel-demo-title) through the Vite dev server. `<typed-carousel>` uses its direct child elements as cards and requires [carousel.css](./src/styles/carousel.css). It renders no pagination controls. To use a separate `<typed-pagination>`, set the carousel's 1-based `currentPage` on `page-change-request` and sync the pager's `currentPage` and `pageCount` on the carousel's `page-change`.
 - `npm run build` generates the browser-ready bundles under `dist/` and type declarations at `dist/typed-ui.d.ts`.
 - Testing standards are documented in `TESTING_POLICY.md`.
 

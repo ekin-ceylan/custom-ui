@@ -1,4 +1,4 @@
-import { nodeToString } from '../modules/utilities';
+import { nodeToString } from '../modules/utilities.js';
 
 /**
  * @typedef {import('lit').LitElement} LitElement
@@ -15,7 +15,8 @@ import { nodeToString } from '../modules/utilities';
 
 /**
  * Slot collector mixin that provides functionality to collect and manage slotted content in a web component. It collects child nodes, validates them, and binds them to their respective slots in the component's template.
- * - Collects child nodes when the component is connected to the DOM and binds them to slots defined in the template like `<slot name="...">`.
+ * - Collects child nodes right before the first render and binds them to slots defined in the template like `<slot name="...">`. Binding is complete when `updateComplete` resolves.
+ * - If the document is still being parsed (e.g. the library is loaded with a classic script in `<head>`), the first render waits for `DOMContentLoaded` so children parsed after the host are collected too; they stay hidden meanwhile.
  * - Provides a `validateNode` method that can be overridden to filter out nodes that should not be included in the slots.
  * - After binding slots, it calls `afterSlotsBinded()` which can be used for any post-processing.
  * - **Constraint:** Can only be applied to classes extending `LitElement` (ensures LitElement APIs like `updateComplete` / `requestUpdate` exist).
@@ -27,16 +28,20 @@ import { nodeToString } from '../modules/utilities';
  */
 export default function SlotCollectorMixin(Base) {
     const Mixed = class SlotCollector extends Base {
+        /** @type {(HTMLElement|Text)[]} */
         #slotNodes = [];
         #isBound = false;
         #isCollected = false;
+
+        /** @type {Set<Node>} */
+        #collectedNodes = new Set();
 
         /** @type {Set<Element>} */
         #hiddenByCollector = new Set();
 
         constructor(...args) {
             super(...args);
-            this.#collectSlots(); // başlangıçta DOM'a bağlıysa çalışır
+            SLOT_HOST_TAGS.add(this.localName);
         }
 
         get textContent() {
@@ -61,7 +66,7 @@ export default function SlotCollectorMixin(Base) {
             for (const node of this.#slotNodes) {
                 const clone = node.cloneNode(true);
 
-                if (clone instanceof Element && this.#hiddenByCollector.has(node)) {
+                if (clone instanceof Element && this.#hiddenByCollector.has(/** @type {Element} */ (node))) {
                     clone.removeAttribute(HIDDEN_ATTR);
                 }
 
@@ -75,13 +80,22 @@ export default function SlotCollectorMixin(Base) {
             super.innerHTML = value;
         }
 
-        connectedCallback() {
-            super.connectedCallback?.();
-
-            if (!this.#isCollected) {
-                this.#isCollected = true;
-                void this.#runCollectBindProcess();
+        /**
+         * Runs the first update only after the host's children are complete: collects them, renders, then binds slots.
+         * While the document is still being parsed, children of an already-defined host arrive after it is connected,
+         * so the first update waits for DOMContentLoaded. Later updates run as usual.
+         * @override @protected
+         */
+        scheduleUpdate() {
+            if (this.#isCollected) {
+                return super.scheduleUpdate();
             }
+
+            if (this.ownerDocument.readyState === 'loading') {
+                return this.#collectAfterParsing();
+            }
+
+            return this.#collectRenderAndBind();
         }
 
         /**
@@ -120,7 +134,7 @@ export default function SlotCollectorMixin(Base) {
                 this.#pushToMapArray(bySlot, nodeSlotName, node);
             }
 
-            const slotElements = Array.from(this.querySelectorAll(SLOT_TAG_NAME));
+            const slotElements = Array.from(this.querySelectorAll(getOwnSlotSelector()));
 
             // Replace placeholder slots with collected nodes
             for (const slotEl of slotElements) {
@@ -229,43 +243,73 @@ export default function SlotCollectorMixin(Base) {
             return this.validateNode(/** @type {HTMLElement|Text} */ (node), slotName);
         }
 
-        async #runCollectBindProcess() {
-            this.#collectSlots(); // sonradan DOM'a bağlandıysa çalışır
-            await this.updateComplete;
-            this.#detachHiddenNodes();
-            this.bindSlots(this.#slotNodes); // Tüm slot placeholder'larını bul
+        /**
+         * Collects children (synchronously, so parent/child update order stays intact), renders and binds slots.
+         */
+        #collectRenderAndBind() {
+            this.#collectChildren();
+            this.#slotNodes = this.#slotNodes.filter(node => node.nodeType === Node.ELEMENT_NODE || node.textContent.trim());
+            this.#isCollected = true;
+
+            const result = super.scheduleUpdate();
+
+            if (result && typeof result.then === 'function') {
+                return result.then(() => this.#bind());
+            }
+
+            this.#bind();
+        }
+
+        /** Keeps children arriving during parsing hidden, then collects once the document is parsed. */
+        async #collectAfterParsing() {
+            const doc = this.ownerDocument;
+            const observer = new MutationObserver(() => this.#collectChildren());
+            observer.observe(this, { childList: true });
+            this.#collectChildren();
+
+            await new Promise(resolve => doc.addEventListener('DOMContentLoaded', resolve, { once: true }));
+            observer.disconnect();
+
+            return this.#collectRenderAndBind();
+        }
+
+        /**
+         * Collects not-yet-collected children in document order.
+         * Text nodes are detached right away; elements stay in place but hidden, so parent components can still read them until binding.
+         * Comment nodes are left untouched so markers of a parent Lit template are not disturbed.
+         */
+        #collectChildren() {
+            for (const node of Array.from(this.childNodes)) {
+                if (this.#collectedNodes.has(node)) continue;
+
+                if (node.nodeType === Node.TEXT_NODE) {
+                    node.remove();
+                } else if (node instanceof Element) {
+                    if (!node.hasAttribute(HIDDEN_ATTR)) {
+                        node.setAttribute(HIDDEN_ATTR, '');
+                        this.#hiddenByCollector.add(node);
+                    }
+                } else {
+                    continue;
+                }
+
+                this.#collectedNodes.add(node);
+                this.#slotNodes.push(/** @type {HTMLElement|Text} */ (node));
+            }
+        }
+
+        #bind() {
+            for (const node of this.#slotNodes) {
+                if (node instanceof Element) node.remove();
+            }
+
+            this.#hiddenByCollector.forEach(node => node.removeAttribute(HIDDEN_ATTR));
+            this.#hiddenByCollector.clear();
+            this.#collectedNodes.clear();
+
+            this.bindSlots(this.#slotNodes);
             this.#isBound = true;
-            this.afterSlotsBinded(this.#slotNodes?.length > 0);
-        }
-
-        #collectSlots() {
-            if (this.#slotNodes.length > 0 || !this.hasChildNodes()) return;
-
-            const slots = Array.from(this.childNodes).filter(node => {
-                const isTextNode = node.nodeType === Node.TEXT_NODE;
-
-                if (isTextNode)
-                    node.remove(); // detach nodes
-                else if (node instanceof Element && !node.hasAttribute(HIDDEN_ATTR)) {
-                    node.setAttribute(HIDDEN_ATTR, '');
-                    this.#hiddenByCollector.add(node);
-                }
-
-                return node.nodeType === Node.ELEMENT_NODE || (isTextNode && node.textContent.trim());
-            });
-
-            this.#slotNodes = slots;
-        }
-
-        #detachHiddenNodes() {
-            this.#slotNodes.forEach(node => {
-                if (node instanceof Element) {
-                    node.remove(); // detach nodes
-                    // this.#tempFragment.append(node); // detach nodes
-                }
-            });
-            this.#hiddenByCollector.forEach(node => node?.removeAttribute(HIDDEN_ATTR));
-            this.#hiddenByCollector = new Set();
+            this.afterSlotsBinded(this.#slotNodes.length > 0);
         }
     };
 
@@ -276,6 +320,24 @@ const SLOT_TAG_NAME = 'slot';
 const SLOT_ATTR = 'slot';
 const PROP_ATTR = 'prop';
 const HIDDEN_ATTR = 'hidden';
+
+/**
+ * Tag names of every SlotCollector host instantiated so far.
+ * Used to exclude <slot> placeholders that belong to nested slot hosts.
+ * @type {Set<string>}
+ */
+const SLOT_HOST_TAGS = new Set();
+
+/**
+ * Builds a selector that matches only the host's own <slot> placeholders,
+ * skipping slots rendered inside nested slot hosts or not-yet-defined custom elements.
+ * `:scope` limits the ancestor check to descendants of the host.
+ * @returns {string}
+ */
+function getOwnSlotSelector() {
+    const foreignHosts = [...Array.from(SLOT_HOST_TAGS, tag => CSS.escape(tag)), ':not(:defined)'].join(', ');
+    return `:scope ${SLOT_TAG_NAME}:not(:scope :is(${foreignHosts}) ${SLOT_TAG_NAME})`;
+}
 
 // template testleri
 // new testleri

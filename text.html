@@ -116,6 +116,35 @@
             <p>Tekli sıralama için başlığa, çoklu sıralama için Ctrl tuşuyla başlıklara tıklayın. Üçüncü tıklama sıralamayı kaldırır.</p>
             <t-table id="employees-table" table:aria-label="Çalışanlar"></t-table>
             <br />
+
+            <h2>HTML ile tanımlanan tablo</h2>
+            <p>Sütunlar ve satırlar işaretlemeden okunur. Başlığa tıklayarak sıralayın; Sil butonları kendi satırlarıyla birlikte taşınır.</p>
+            <t-table id="markup-table" table:aria-label="HTML ile tanımlanan çalışanlar">
+                <table-column key="name" label="Ad Soyad" sortable></table-column>
+                <table-column key="department" label="Departman"></table-column>
+                <table-column key="experience" label="Deneyim" sortable th-class="numeric" td-class="numeric"></table-column>
+                <table-column key="actions" label="İşlemler"></table-column>
+
+                <table-row>
+                    <table-cell>Deniz Yılmaz</table-cell>
+                    <table-cell>Yazılım</table-cell>
+                    <table-cell value="5">5 yıl</table-cell>
+                    <table-cell><button type="button" onclick="console.log('Sil:', 1)">Sil</button></table-cell>
+                </table-row>
+                <table-row>
+                    <table-cell>Ayşe Demir</table-cell>
+                    <table-cell>Tasarım</table-cell>
+                    <table-cell value="8">8 yıl</table-cell>
+                    <table-cell><button type="button" onclick="console.log('Sil:', 2)">Sil</button></table-cell>
+                </table-row>
+                <table-row>
+                    <table-cell>Can Aydın</table-cell>
+                    <table-cell>Yazılım</table-cell>
+                    <table-cell value="12">12 yıl</table-cell>
+                    <table-cell><button type="button" onclick="console.log('Sil:', 3)">Sil</button></table-cell>
+                </table-row>
+            </t-table>
+            <br />
             <br />
             <rich-text-editor
                 id="editor"
@@ -209,6 +238,17 @@
                     return 0;
                 });
                 table.sort = nextSort;
+            });
+
+            const markupTable = document.querySelector('#markup-table');
+
+            markupTable.addEventListener('sort-click', event => {
+                const { column, sort } = event.detail;
+                const direction = sort[0]?.column === column && sort[0].direction === 'asc' ? 'desc' : 'asc';
+                const factor = direction === 'asc' ? 1 : -1;
+
+                markupTable.items = [...markupTable.items].sort((a, b) => factor * collator.compare(String(a[column]), String(b[column])));
+                markupTable.sort = [{ column, direction }];
             });
         </script>
     </body>

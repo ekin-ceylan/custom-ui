@@ -24,10 +24,16 @@ import TcBox from './components/text-input/tc-box.js';
 import DataTable from './components/collection/data-table.js';
 import Pagination from './components/collection/pagination.js';
 import Carousel from './components/collection/carousel.js';
+import TableColumn from './components/parts/table-column.js';
+import TableRow from './components/parts/table-row.js';
+import TableCell from './components/parts/table-cell.js';
 
 import ControllerTest from './addons/rich-text/controller-test.js';
 
 defineComponent('t-table', DataTable);
+defineComponent('table-column', TableColumn);
+defineComponent('table-row', TableRow);
+defineComponent('table-cell', TableCell);
 defineComponent('typed-pagination', Pagination);
 defineComponent('typed-carousel', Carousel);
 

@@ -23,3 +23,33 @@ Boşluklar korunur, yorumlar atlanır. Template dışındaki bir elementte eleme
 kendi markup'ı da string'e dahil edilir. `prop`, `slot` ve `prop-type`
 attribute'ları aktarılan elementten kaldırılır. Bu dönüşüm sanitizasyon yapmaz.
 Desteklenmeyen `prop-type` değerleri hata oluşturur.
+
+## Hatırlatma: Lit template'inden dinamik içerik aktarma
+
+> Taslak not — daha sonra düzenlenecek.
+
+Slot destekli bir bileşene başka bir bileşenin Lit template'inden **dinamik** içerik
+veriliyorsa, bu içerik mutlaka bir elementin içine sarılmalıdır. Aksi halde slot
+toplayıcı Lit'in yönettiği node'ları slot'a taşır, Lit'in yorum (marker) satırları
+bileşenin kökünde kalır ve sonraki güncellemeler slot'a ulaşmaz.
+
+```js
+// Desteklenmez: güncellemeler ekrana yansımaz
+html`<sc-box>${this.label}</sc-box>`;
+html`<sc-box>${this.items.map(item => html`<span>${item}</span>`)}</sc-box>`;
+
+// Doğru kullanım: dinamik içerik bir elementin içinde
+html`<sc-box><span>${this.label}</span></sc-box>`;
+html`<sc-box><div>${this.items.map(item => html`<span>${item}</span>`)}</div></sc-box>`;
+```
+
+Koşullu içerik (`` ${cond ? html`...` : nothing} ``) için de aynı kural geçerlidir.
+
+Ayrıca bir bileşenin template'indeki `<slot>`, slot destekli başka bir bileşenin
+içine aktarılamaz (`` html`<sc-box><slot></slot></sc-box>` ``); bu kullanımda içerik
+render edilmez.
+
+Slot'lar yalnızca ilk render'da bir kez bağlanır. Bu yüzden `<slot>` template'te
+koşullu olmamalıdır (`` ${cond ? html`<slot name="x"></slot>` : nothing} ``):
+sonradan görünen bir slot ham `<slot>` olarak kalır, kaldırılan bir slot'un
+içeriği ise geri gelmez.

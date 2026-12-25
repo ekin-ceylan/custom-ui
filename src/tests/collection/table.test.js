@@ -2,8 +2,14 @@ import { html } from 'lit';
 import userEvent from '@testing-library/user-event';
 import DataTable from '../../components/collection/data-table.js';
 import TableField from '../../models/TableField.js';
+import TableColumn from '../../components/parts/table-column.js';
+import TableRow from '../../components/parts/table-row.js';
+import TableCell from '../../components/parts/table-cell.js';
 
 defineElement('t-table', DataTable);
+defineElement('table-column', TableColumn);
+defineElement('table-row', TableRow);
+defineElement('table-cell', TableCell);
 
 async function initTable(props = {}) {
     const host = document.createElement('t-table');
@@ -307,6 +313,82 @@ describe('DataTable sorting', () => {
     });
 });
 
+describe('DataTable markup parts', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    /** @param {string} markup */
+    async function initMarkupTable(markup) {
+        document.body.innerHTML = markup;
+        const host = document.body.querySelector('t-table');
+        await host.updateComplete;
+        await host.updateComplete;
+        return host;
+    }
+
+    it('converts columns, rows and cells into fields and items', async () => {
+        const host = await initMarkupTable(`
+            <t-table>
+                <table-column key="name" label="Name" sortable th-class="heading" th-style="color: red;" td-class="cell" td-style="color: blue;"></table-column>
+                <table-column key="experience" sort-key="years">Experience</table-column>
+                <table-column key="actions" label="Actions"></table-column>
+                <table-row>
+                    <table-cell>Ada</table-cell>
+                    <table-cell value="5"><strong>5 years</strong></table-cell>
+                    <table-cell key="actions"><button type="button">Delete</button></table-cell>
+                </table-row>
+            </t-table>
+        `);
+
+        expect(host.fields.map(({ key, label, sortable, sortKey }) => ({ key, label, sortable, sortKey }))).toEqual([
+            { key: 'name', label: 'Name', sortable: true, sortKey: 'name' },
+            { key: 'experience', label: 'Experience', sortable: true, sortKey: 'years' },
+            { key: 'actions', label: 'Actions', sortable: false, sortKey: '' },
+        ]);
+        expect(host.items).toEqual([{ name: 'Ada', experience: '5', actions: 'Delete' }]);
+        expect(host.querySelector('table-column, table-row, table-cell')).toBeNull();
+
+        const header = host.querySelector('th');
+        const cells = host.querySelectorAll('tbody td');
+        expect(header.className).toBe('heading');
+        expect(header.style.color).toBe('red');
+        expect(cells[0].className).toBe('cell');
+        expect(cells[0].style.color).toBe('blue');
+        expect(cells[1].querySelector('strong').textContent).toBe('5 years');
+        expect(cells[2].querySelector('button').textContent).toBe('Delete');
+    });
+
+    it('keeps markup cell content with its item when items are reordered', async () => {
+        const host = await initMarkupTable(`
+            <t-table>
+                <table-column key="name" label="Name"></table-column>
+                <table-row><table-cell><button type="button">Ada</button></table-cell></table-row>
+                <table-row><table-cell><button type="button">Grace</button></table-cell></table-row>
+            </t-table>
+        `);
+        const [adaButton, graceButton] = host.querySelectorAll('tbody button');
+
+        host.items = [...host.items].reverse();
+        await host.updateComplete;
+
+        expect(Array.from(host.querySelectorAll('tbody button'))).toEqual([graceButton, adaButton]);
+    });
+
+    it('uses assigned properties instead of markup', async () => {
+        const host = document.createElement('t-table');
+        host.innerHTML = '<table-column key="name" label="Markup"></table-column><table-row><table-cell>Markup</table-cell></table-row>';
+        host.fields = [{ key: 'name', label: 'Property' }];
+        host.items = [{ name: 'Property' }];
+        document.body.appendChild(host);
+        await host.updateComplete;
+        await host.updateComplete;
+
+        expect(host.querySelector('th').textContent.trim()).toBe('Property');
+        expect(host.querySelector('td').textContent.trim()).toBe('Property');
+    });
+});
+
 /*
 # DataTable Test Case Listesi
 
@@ -358,4 +440,15 @@ describe('DataTable sorting', () => {
 * [x] SORT-010 — Sıralanamaz başlığa tıklamak olay üretmez.
 * [x] SORT-011 — Sıralama butonunun erişilebilir adı durumu ve önceliği yansıtır.
 * [x] SORT-012 — `TableField`, sıralama anahtarı verilmediğinde alan anahtarını kullanır.
+
+---
+
+## 6. İşaretleme Parçaları
+
+* [x] PART-001 — `table-column` attribute'ları `fields` değerine dönüştürülür; `label` yoksa metin kullanılır.
+* [x] PART-002 — `table-row`/`table-cell` içerikleri `items` değerine dönüştürülür; `value` yoksa metin kullanılır.
+* [x] PART-003 — `key` belirtilmeyen hücre, aynı sıradaki sütunun anahtarını kullanır.
+* [x] PART-004 — Hücre içeriği render edilen hücreye taşınır ve sütun sınıf/stilleri uygulanır.
+* [x] PART-005 — Satırlar yeniden sıralandığında hücre içeriği kendi satırıyla birlikte taşınır.
+* [x] PART-006 — Atanmış `fields`/`items` property'leri işaretlemeye göre önceliklidir.
 */
