@@ -467,16 +467,23 @@ describe('Native textarea parity', () => {
         ['nested template', '<template><b>T</b></template>', null, false],
     ];
 
-    describe.each(parityCases)('%s', (_name, content, rootMarkup, includeDefaultSlot) => {
-        it.runIf(includeDefaultSlot)('default slot matches native', async () => {
+    const defaultSlotCases = parityCases.filter(([, , , includeDefaultSlot]) => includeDefaultSlot);
+    const rootPropCases = parityCases.filter(([, , rootMarkup]) => rootMarkup !== null);
+
+    describe('default slot matches native', () => {
+        it.each(defaultSlotCases)('%s', async (_name, content) => {
             expect(await getComponentValue(content)).toBe(getNativeValue(content));
         });
+    });
 
-        it('template prop binding matches native', async () => {
+    describe('template prop binding matches native', () => {
+        it.each(parityCases)('%s', async (_name, content) => {
             expect(await getComponentValue(`<template prop="value">${content}</template>`)).toBe(getNativeValue(content));
         });
+    });
 
-        it.runIf(rootMarkup !== null)('root prop binding matches native', async () => {
+    describe('root prop binding matches native', () => {
+        it.each(rootPropCases)('%s', async (_name, content, rootMarkup) => {
             expect(await getComponentValue(rootMarkup)).toBe(getNativeValue(content));
         });
     });
