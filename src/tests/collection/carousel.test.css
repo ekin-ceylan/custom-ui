@@ -1,0 +1,36 @@
+typed-carousel {
+    display: block;
+}
+
+typed-carousel > [data-role='viewport'] {
+    overflow-x: clip;
+}
+
+typed-carousel > [data-role='viewport'][data-draggable] {
+    touch-action: pan-y;
+}
+
+typed-carousel > [data-role='viewport'] > [data-role='track'] {
+    display: flex;
+}
+
+typed-carousel > [data-role='viewport'][data-draggable] > [data-role='track'] {
+    transform: translateX(var(--carousel-offset, 0px));
+}
+
+typed-carousel > [data-role='viewport'] > [data-role='track'] > * {
+    flex: 0 0 86%;
+}
+
+@media (min-width: 768px) {
+    typed-carousel > [data-role='viewport'] > [data-role='track'] > * {
+        flex-basis: 43%;
+    }
+}
+
+@media (min-width: 992px) {
+    typed-carousel > [data-role='viewport'] > [data-role='track'] {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
