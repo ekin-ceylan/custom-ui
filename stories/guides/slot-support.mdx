@@ -4,25 +4,34 @@ import { Meta, Markdown } from '@storybook/addon-docs/blocks';
 
 # Slot Desteği
 
-## Property içeriğini string olarak aktarma
+## İçeriği bir property'ye aktarma (`prop`)
 
-`prop` içeriği varsayılan olarak elementin kendisiyle, template kullanıldığında
-ise template içindeki node dizisiyle aktarılır. Aynı elementte `slot` da varsa
-`prop` önceliklidir.
+Bir child elemente `prop="ad"` verildiğinde element slot'a yerleştirilmez; bileşenin
+`ad` property'sine atanır. Değerin metin mi node mu olacağını, hedef property'nin
+Lit'teki tipi belirler:
 
-String bekleyen property'ler için `prop-type="string"` kullanın:
+| Hedef property | Element (`<span prop="x">…</span>`) | Template (`<template prop="x">…</template>`) |
+| --- | --- | --- |
+| `type: String` | Elementin kendisi dahil markup metni | Yalnızca içeriğin markup metni |
+| Tipi olmayan / başka tipte | Elementin kendisi | İçerikteki node'ların dizisi |
 
 ```html
 <text-area label="Description">
-    <template prop="value" prop-type="string"><p>Merhaba</p></template>
+    <!-- value String bir property: "<p>Merhaba</p>" metnini alır -->
+    <template prop="value"><p>Merhaba</p></template>
+    <!-- description tipi Object olan bir property: <span> elementinin kendisini alır -->
+    <span prop="description"><strong>Önemli:</strong> açıklama</span>
 </text-area>
 ```
 
-Elementler `outerHTML`, metin node'ları `textContent` üzerinden birleştirilir.
-Boşluklar korunur, yorumlar atlanır. Template dışındaki bir elementte elementin
-kendi markup'ı da string'e dahil edilir. `prop`, `slot` ve `prop-type`
-attribute'ları aktarılan elementten kaldırılır. Bu dönüşüm sanitizasyon yapmaz.
-Desteklenmeyen `prop-type` değerleri hata oluşturur.
+- Metne çevirmede elementlerin markup'ı nitelikleriyle yeniden oluşturulur, metin
+  node'ları olduğu gibi eklenir, yorumlar atlanır. Bu dönüşüm sanitizasyon yapmaz.
+- `properties` içinde tanımlanmamış düz bir alan, Lit'in varsayılan tipi `String`
+  olduğu için metin alır.
+- `prop` ve `slot` nitelikleri aktarılan elementten kaldırılır. Aynı elementte
+  ikisi birden varsa `prop` önceliklidir.
+- Var olmayan bir property'yi hedefleyen element hata vermeden atılır.
+- `prop` ile aktarılan elementler slot içeriğine (`slotted()` / `renderSlot()`) girmez.
 
 ## Hatırlatma: Lit template'inden dinamik içerik aktarma
 
@@ -45,11 +54,20 @@ html`<sc-box><div>${this.items.map(item => html`<span>${item}</span>`)}</div></s
 
 Koşullu içerik (`` ${cond ? html`...` : nothing} ``) için de aynı kural geçerlidir.
 
-Ayrıca bir bileşenin template'indeki `<slot>`, slot destekli başka bir bileşenin
-içine aktarılamaz (`` html`<sc-box><slot></slot></sc-box>` ``); bu kullanımda içerik
-render edilmez.
+Slot destekli bir bileşen, içeriği toplandıktan sonra doğrudan child'larına dışarıdan
+node eklendiğini ya da silindiğini fark ederse konsola tek seferlik bir hata yazar:
+`[custom-ui] External slot change: <bileşen-adı> content changed after slot collection and is not rendered. ...`. Bu hata
+kuralın ihlalini çoğu durumda yakalar; ancak sarmalanmamış bir metin binding'inin
+yalnızca değerinin değişmesi DOM'da iz bırakmadığı için hata üretmeyebilir.
 
-Slot'lar yalnızca ilk render'da bir kez bağlanır. Bu yüzden `<slot>` template'te
-koşullu olmamalıdır (`` ${cond ? html`<slot name="x"></slot>` : nothing} ``):
-sonradan görünen bir slot ham `<slot>` olarak kalır, kaldırılan bir slot'un
-içeriği ise geri gelmez.
+Bir bileşen kendi slot'unu slot destekli başka bir bileşenin içine aktarabilir
+(`` html`<sc-box>${this.renderSlot('default', 'fallback')}</sc-box>` ``). İçerik ve
+statik fallback sorunsuz aktarılır; dinamik bir fallback ise yukarıdaki kural gereği
+bir elemente sarılmalıdır (`` this.renderSlot('default', html`<span>${this.label}</span>`) ``).
+
+Bir slot template'te yalnızca bir kez render edilmelidir. Aynı slot iki kez
+render edilirse (`` html`<a>${this.renderSlot()}</a><b>${this.renderSlot()}</b>` ``)
+bir node aynı anda iki yerde bulunamadığı için içerik yalnızca **en son yerleştirildiği**
+yerde görünür: ilk render'da sondaki alanda, sonradan yeniden oluşturulan bir alan
+(ör. koşullu olarak tekrar gösterilen) varsa oraya kayar. Diğer alan boş kalır ve
+fallback de göstermez.

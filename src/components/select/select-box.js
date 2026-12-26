@@ -16,7 +16,6 @@ import Keys from '../../enums/Keys.js';
 export default class SelectBox extends OptionsControlBase {
     // #region STATICS, FIELDS, GETTERS
 
-    #slotOptions = [];
     #cachedInput = undefined;
     #mouseFlag = false;
 
@@ -113,7 +112,7 @@ export default class SelectBox extends OptionsControlBase {
      * @returns {HTMLSelectElement | null}
      */
     get inputElement() {
-        if (this.#cachedInput === undefined) {
+        if (!this.#cachedInput) {
             this.#cachedInput = this.renderRoot?.querySelector('select');
         }
 
@@ -123,28 +122,17 @@ export default class SelectBox extends OptionsControlBase {
     // #endregion STATICS, FIELDS, GETTERS
 
     willUpdate(changing) {
+        // Slot content is collected before the first render; consume default-slot children as options.
+        if (!this.hasUpdated && this.hasSlotted()) {
+            this.options = this.slotted();
+        }
+
         if (changing.has('value') && this.hasOptions && !this.hasValue) {
             this.value = '';
         }
     }
 
     // #region INTERNAL HOOKS
-
-    /** @inheritdoc */
-    validateNode(node, slotName) {
-        if (slotName != 'default') return true;
-
-        this.#slotOptions.push(node);
-        return false;
-    }
-
-    /** @inheritdoc */
-    afterSlotsBinded() {
-        if (this.#slotOptions.length > 0) {
-            this.options = this.#slotOptions;
-            this.#slotOptions = null;
-        }
-    }
 
     /** @override @protected */
     setupFirstInteraction() {
@@ -271,11 +259,18 @@ export default class SelectBox extends OptionsControlBase {
         if (selected) {
             this.value = selected.value;
         } else if (this.hasValue) {
-            void this.updateComplete.then(() => (this.inputElement.value = this.value));
+            this.#syncInputValue();
         } else {
             this.value = '';
-            this.inputElement.value = this.value;
+            this.#syncInputValue();
         }
+    }
+
+    /** Writes the current value to the native select once it is rendered (options may be set before the first render). */
+    #syncInputValue() {
+        void this.updateComplete.then(() => {
+            if (this.inputElement) this.inputElement.value = this.value;
+        });
     }
 
     #checkValidity(force = false) {

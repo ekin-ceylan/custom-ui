@@ -180,11 +180,11 @@ export default class ModalDialog extends LightComponentBase {
      * ```
      * Subclasses may override this method to:
      * - add action buttons
-     * - add slots for custom content
+     * - render named slots for custom content
      * @example
      * ```js
      * return html`
-     *     <slot name="footer"></slot>
+     *     ${this.renderSlot('footer')}
      *     <button type="button" data-role="close">Close</button>
      * `;
      * ```
@@ -198,15 +198,15 @@ export default class ModalDialog extends LightComponentBase {
     /**
      * Renders the dialog body area.
      *
-     * Default implementation renders nothing:
+     * Default implementation renders the default slot:
      * ```js
-     * return html`<slot></slot>`;
+     * return html`${this.renderSlot()}`;
      * ```
      * Subclasses may override this method
      * @return {import('lit').TemplateResult | typeof nothing}
      */
     renderBody() {
-        return html`<slot></slot>`;
+        return html`${this.renderSlot()}`;
     }
 
     /**

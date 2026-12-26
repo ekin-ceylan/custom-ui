@@ -94,24 +94,18 @@ export default class TextAreaBase extends StandardControlBase {
 
     // #region INTERNAL HOOKS
 
-    /**
-     * @param {HTMLElement|Text} node
-     * @param {string} slotName
-     * @returns {boolean}
-     * @override
-     * @protected
-     */
-    validateNode(node, slotName) {
-        if (slotName !== 'default') return true;
-        this.#slotContent += nodeToString(node);
+    /** @override @param {Map<string, any>} changedProperties */
+    willUpdate(changedProperties) {
+        // Slot content is collected before the first render; default-slot children become the initial value.
+        if (!this.hasUpdated && this.hasSlotted()) {
+            this.#slotContent = this.slotted().map(nodeToString).join('');
 
-        return false;
-    }
-
-    afterSlotsBinded() {
-        if (!isEmpty(this.#slotContent)) {
-            this.value = this.#slotContent;
+            if (!isEmpty(this.#slotContent)) {
+                this.value = this.#slotContent;
+            }
         }
+
+        super.willUpdate(changedProperties);
     }
 
     /** @override @protected */

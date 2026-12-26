@@ -1,4 +1,4 @@
-import { html } from 'lit';
+import { html, nothing } from 'lit';
 import { ifDefined } from '../modules/utilities.js';
 
 /** @typedef {import('./types.ts').CheckBox} CheckBox */
@@ -151,8 +151,13 @@ export default function CheckBoxMixin(Base) {
             if (checked) this.#indeterminate = false;
         }
 
+        /**
+         * Renders the description shown next to the checkbox. Empty by default; hosts provide their own content
+         * (e.g. a slot host renders its default slot, a controller renders its `description` option).
+         * @returns {unknown}
+         */
         renderDescriptionContent() {
-            return html`<slot></slot>`;
+            return nothing;
         }
 
         /** @protected @returns {import('lit').TemplateResult} */

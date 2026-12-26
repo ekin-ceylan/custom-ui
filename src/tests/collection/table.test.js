@@ -375,7 +375,7 @@ describe('DataTable markup parts', () => {
         expect(Array.from(host.querySelectorAll('tbody button'))).toEqual([graceButton, adaButton]);
     });
 
-    it('uses assigned properties instead of markup', async () => {
+    it('replaces assigned properties with markup of the same kind', async () => {
         const host = document.createElement('t-table');
         host.innerHTML = '<table-column key="name" label="Markup"></table-column><table-row><table-cell>Markup</table-cell></table-row>';
         host.fields = [{ key: 'name', label: 'Property' }];
@@ -384,8 +384,103 @@ describe('DataTable markup parts', () => {
         await host.updateComplete;
         await host.updateComplete;
 
-        expect(host.querySelector('th').textContent.trim()).toBe('Property');
+        expect(host.querySelector('th').textContent.trim()).toBe('Markup');
+        expect(host.querySelector('td').textContent.trim()).toBe('Markup');
+    });
+
+    it('keeps assigned items when markup contains only columns', async () => {
+        const host = document.createElement('t-table');
+        host.innerHTML = '<table-column key="name" label="Markup"></table-column>';
+        host.items = [{ name: 'Property' }];
+        document.body.appendChild(host);
+        await host.updateComplete;
+        await host.updateComplete;
+
+        expect(host.querySelector('th').textContent.trim()).toBe('Markup');
         expect(host.querySelector('td').textContent.trim()).toBe('Property');
+    });
+});
+
+describe('DataTable programmatic parts', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    /**
+     * @param {Record<string, string>} [values]
+     * @param {Node[]} [nodes]
+     */
+    function createCell(values = {}, nodes = []) {
+        const cell = /** @type {TableCell} */ (document.createElement('table-cell'));
+        Object.assign(cell, values);
+        cell.append(...nodes);
+        return cell;
+    }
+
+    /** @param {...TableCell} cells */
+    function createRow(...cells) {
+        const row = document.createElement('table-row');
+        row.append(...cells);
+        return row;
+    }
+
+    it('produces the same fields, items and cell content as markup', async () => {
+        const name = /** @type {TableColumn} */ (document.createElement('table-column'));
+        Object.assign(name, { key: 'name', label: 'Name', sortable: true, tdClass: 'cell' });
+        const action = /** @type {TableColumn} */ (document.createElement('table-column'));
+        Object.assign(action, { key: 'action', label: 'Action' });
+        const button = document.createElement('button');
+        button.textContent = 'Delete';
+
+        const host = await initTable({ fields: [name, action] });
+        host.items = [createRow(createCell({}, [document.createTextNode('Ada')]), createCell({ value: 'delete' }, [button]))];
+        await host.updateComplete;
+
+        expect(host.fields.every(field => field instanceof TableField)).toBe(true);
+        expect(host.fields.map(({ key, label, sortable, tdClass }) => ({ key, label, sortable, tdClass }))).toEqual([
+            { key: 'name', label: 'Name', sortable: true, tdClass: 'cell' },
+            { key: 'action', label: 'Action', sortable: false, tdClass: undefined },
+        ]);
+        expect(host.items).toEqual([{ name: 'Ada', action: 'delete' }]);
+
+        const cells = host.querySelectorAll('tbody td');
+        expect(cells[0].className).toBe('cell');
+        expect(cells[0].textContent.trim()).toBe('Ada');
+        expect(cells[1].querySelector('button')).toBe(button);
+    });
+
+    it('accepts plain items and rows together while keeping plain items as given', async () => {
+        const plain = { name: 'Grace' };
+        const host = await initTable({ fields: [{ key: 'name', label: 'Name' }] });
+        host.items = [plain, createRow(createCell({}, [document.createTextNode('Ada')]))];
+        await host.updateComplete;
+
+        expect(host.items[0]).toBe(plain);
+        expect(host.items).toEqual([{ name: 'Grace' }, { name: 'Ada' }]);
+        expect(Array.from(host.querySelectorAll('tbody td'), cell => cell.textContent.trim())).toEqual(['Grace', 'Ada']);
+    });
+
+    it('resolves keyless cells with the fields assigned before the rows', async () => {
+        const host = await initTable();
+        host.items = [createRow(createCell({}, [document.createTextNode('Ada')]), createCell({ key: 'age' }, [document.createTextNode('37')]))];
+        host.fields = [
+            { key: 'name', label: 'Name' },
+            { key: 'age', label: 'Age' },
+        ];
+        await host.updateComplete;
+
+        expect(host.items).toEqual([{ age: '37' }]);
+    });
+
+    it('rejects non-array fields and items', async () => {
+        const host = await initTable();
+
+        expect(() => {
+            host.fields = /** @type {any} */ ('nope');
+        }).toThrow(/fields must be an array/i);
+        expect(() => {
+            host.items = /** @type {any} */ ({});
+        }).toThrow(/items must be an array/i);
     });
 });
 

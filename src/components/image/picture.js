@@ -16,7 +16,7 @@ export default class Picture extends LightComponentBase {
     render() {
         return html`
             <picture>
-                <slot></slot>
+                ${this.renderSlot()}
                 <!-- <source data-srcset="/Assets/images/police_iptal_banner.webp" type="image/webp" />
                 <img data-src="/Assets/images/police_iptal_banner.png" alt="zeyil değişikliği banner" class="banner lazyload" width="423" height="145" /> -->
             </picture>

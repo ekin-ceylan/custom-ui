@@ -1,6 +1,8 @@
 import ComboBox from '../../components/select/combo-box.js';
+import CustomOption from '../../components/parts/custom-option.js';
 
 defineElement('combo-box', ComboBox);
+defineElement('custom-option', CustomOption);
 
 /** @typedef {import('../../base/options-control-base.js').default} OptionControlBase */
 /** @typedef {import('../types').TestFixture<HTMLInputElement, OptionControlBase>} ComboBoxFixture */
@@ -613,6 +615,29 @@ describe('ComboBox - Required validation', () => {
 });
 
 describe('ComboBox - Options property', () => {
+    it.each(['slot markup', 'options property'])('renders and selects custom options from %s', async source => {
+        const markup = '<custom-option value="ank" selected>Ankara</custom-option><custom-option value="ada" disabled>Adana</custom-option>';
+        const fixture = await initComboBox(`<combo-box label="City">${source === 'slot markup' ? markup : ''}</combo-box>`);
+
+        if (source === 'options property') {
+            const ankara = document.createElement('custom-option');
+            Object.assign(ankara, { value: 'ank', text: 'Ankara', selected: true });
+            const adana = document.createElement('custom-option');
+            Object.assign(adana, { value: 'ada', text: 'Adana', disabled: true });
+            fixture.host.options = [ankara, adana];
+        }
+        await fixture.host.updateComplete;
+
+        const options = getOptionDivs(fixture);
+        expect(options.map(option => [option.dataset.value, option.textContent.trim(), option.getAttribute('aria-disabled')])).toEqual([
+            ['ank', 'Ankara', null],
+            ['ada', 'Adana', 'true'],
+        ]);
+        expect(fixture.host.value).toBe('ank');
+        expect(fixture.input.value).toBe('ank');
+        expect(fixture.display.textContent.trim()).toBe('Ankara');
+    });
+
     it('clears the selected value when options no longer contain it', async () => {
         const fixture = await initComboBox(`
             <combo-box field-id="city" label="City" value="a" placeholder="Pick a city">

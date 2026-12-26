@@ -4,7 +4,7 @@ import LightComponentBase from '../../../base/light-component-base.js';
 
 class ParseBox extends LightComponentBase {
     render() {
-        return html`<div data-role="box-body"><slot>box fallback</slot></div>`;
+        return html`<div data-role="box-body">${this.renderSlot('default', 'box fallback')}</div>`;
     }
 }
 

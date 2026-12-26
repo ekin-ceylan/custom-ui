@@ -10,8 +10,12 @@ import {
     ReactiveBox,
     ConditionalSlotHost,
     FallbackBindingHost,
+    ForwardingHost,
+    DynamicForwardingHost,
+    PropHost,
 } from './fixtures/slot-hosts.js';
 import { waitForBinding, nextFrame, waitFrames, sampleFrames, injectNotDefinedStyle, openParsingFrame } from './fixtures/frame-utils.js';
+import { LIBRARY_NAME } from '../../modules/constants.js';
 
 function getPart(host, role) {
     return host.querySelector(`:scope > [data-role="${role}"]`);
@@ -26,6 +30,18 @@ function createSpan(role, text = role) {
     span.dataset.role = role;
     span.textContent = text;
     return span;
+}
+
+/** Spies on console.error and returns only the external slot change errors of the slot collector. */
+function spyExternalChangeErrors() {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    return {
+        get messages() {
+            return spy.mock.calls.map(args => String(args[0])).filter(message => message.startsWith(`[${LIBRARY_NAME}] External slot change: `));
+        },
+        restore: () => spy.mockRestore(),
+    };
 }
 
 describe('SlotCollectorMixin - Collection Timing / Lifecycle', () => {
@@ -144,21 +160,22 @@ describe('SlotCollectorMixin - Collection Timing / Lifecycle', () => {
         expect(host.querySelectorAll('slot')).toHaveLength(0);
     });
 
-    it("SC-110 'first-render' fires before slots are bound", async () => {
-        const host = document.createElement('sc-life-box');
-        host.append(createSpan('content'));
-
-        let boundAtFirstRender = null;
-        host.addEventListener('first-render', () => {
-            boundAtFirstRender = getBodyChild(host, 'content') !== null;
-        });
-
-        document.body.append(host);
-        await waitForBinding();
-
-        expect(boundAtFirstRender).toBe(false);
-        expect(getBodyChild(host, 'content')).not.toBeNull();
-    });
+    // Superseded by SC-114: with SlotCollectorMixin2 slotted content is already in place when 'first-render' fires.
+    // it("SC-110 'first-render' fires before slots are bound", async () => {
+    //     const host = document.createElement('sc-life-box');
+    //     host.append(createSpan('content'));
+    //
+    //     let boundAtFirstRender = null;
+    //     host.addEventListener('first-render', () => {
+    //         boundAtFirstRender = getBodyChild(host, 'content') !== null;
+    //     });
+    //
+    //     document.body.append(host);
+    //     await waitForBinding();
+    //
+    //     expect(boundAtFirstRender).toBe(false);
+    //     expect(getBodyChild(host, 'content')).not.toBeNull();
+    // });
 
     it('SC-111 removing the host before binding completes and re-appending it later still binds content once', async () => {
         const host = document.createElement('sc-life-box');
@@ -199,6 +216,135 @@ describe('SlotCollectorMixin - Collection Timing / Lifecycle', () => {
         expect(getBodyChild(host, 'content')?.checkVisibility()).toBe(true);
         expect(host.bindCalls).toEqual([true]);
     });
+
+    it("SC-114 slotted content is already in place when 'first-render' fires", async () => {
+        const host = document.createElement('sc-life-box');
+        host.append(createSpan('content'));
+
+        let boundAtFirstRender = null;
+        host.addEventListener('first-render', () => {
+            boundAtFirstRender = getBodyChild(host, 'content') !== null;
+        });
+
+        document.body.append(host);
+        await waitForBinding();
+
+        expect(boundAtFirstRender).toBe(true);
+    });
+
+    it('SC-115 children appended after binding report a single external slot change error', async () => {
+        const errors = spyExternalChangeErrors();
+
+        try {
+            document.body.innerHTML = '<sc-life-box><span data-role="content">content</span></sc-life-box>';
+            await waitForBinding();
+
+            const host = document.querySelector('sc-life-box');
+            host.append(createSpan('late'));
+            await waitForBinding();
+            host.append(createSpan('later'));
+            await waitForBinding();
+
+            expect(errors.messages).toHaveLength(1);
+            expect(errors.messages[0]).toContain('<sc-life-box> content changed after slot collection');
+        } finally {
+            errors.restore();
+        }
+    });
+});
+
+describe('SlotCollectorMixin - Prop Attribute Support', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    /**
+     * Inserts the markup and returns the host plus the given child elements, captured before slot collection.
+     * @param {string} markup
+     * @param {...string} roles `data-role` values of children to capture.
+     */
+    async function setupPropHost(markup, ...roles) {
+        document.body.innerHTML = `<sc-prop-host>${markup}</sc-prop-host>`;
+        /** @type {PropHost} */
+        const host = document.querySelector('sc-prop-host');
+        const children = roles.map(role => host.querySelector(`[data-role="${role}"]`));
+        await waitForBinding();
+        return { host, children };
+    }
+
+    it('SC-601 an element with prop="x" is assigned to the property and not slotted', async () => {
+        const { host, children } = await setupPropHost('<span prop="icon" data-role="icon">i</span><span data-role="content">content</span>', 'icon');
+        const [icon] = children;
+
+        expect(host.icon).toBe(icon);
+        expect(icon.isConnected).toBe(false);
+        expect(getBodyChild(host, 'content')).not.toBeNull();
+        expect(host.querySelector('[data-role="icon"]')).toBeNull();
+    });
+
+    it('SC-602 the prop and slot attributes are removed from the assigned element', async () => {
+        const { host } = await setupPropHost('<span prop="icon" slot="footer" data-role="icon">i</span>');
+
+        expect(host.icon.hasAttribute('prop')).toBe(false);
+        expect(host.icon.hasAttribute('slot')).toBe(false);
+        expect(host.icon.dataset.role).toBe('icon');
+    });
+
+    it('SC-603 a String property receives the serialized markup of the element, including the element itself', async () => {
+        const { host } = await setupPropHost('<span prop="heading" class="title"><b>Bold</b> text</span>');
+
+        expect(host.heading).toBe('<span class="title"><b>Bold</b> text</span>');
+    });
+
+    it('SC-604 a property without a String type receives the element itself', async () => {
+        const { host, children } = await setupPropHost('<button prop="icon" data-role="icon" type="button">x</button>', 'icon');
+
+        expect(host.icon).toBe(children[0]);
+        expect(host.icon).toBeInstanceOf(HTMLButtonElement);
+    });
+
+    it('SC-605 <template prop="x"> with a String property receives its content serialized, without the template itself', async () => {
+        const { host } = await setupPropHost('<template prop="heading"><b>A</b> and <i>B</i></template>');
+
+        expect(host.heading).toBe('<b>A</b> and <i>B</i>');
+    });
+
+    it('SC-606 <template prop="x"> with a non-String property receives the array of its content nodes', async () => {
+        const { host } = await setupPropHost('<template prop="parts"><b>A</b><i>B</i></template>');
+
+        expect(Array.isArray(host.parts)).toBe(true);
+        expect(host.parts.map(node => node.localName)).toEqual(['b', 'i']);
+    });
+
+    it('SC-607 prop pointing to a non-existent property silently drops the node', async () => {
+        const { host, children } = await setupPropHost('<span prop="missing" data-role="missing">x</span><span data-role="content">content</span>', 'missing');
+
+        expect('missing' in host).toBe(false);
+        expect(children[0].isConnected).toBe(false);
+        expect(getBodyChild(host, 'content')).not.toBeNull();
+    });
+
+    it("SC-608 prop pointing to a plain (non-reactive) field is treated as a String property (Lit's default type) and receives serialized markup", async () => {
+        const { host } = await setupPropHost('<span prop="plainField"><b>x</b></span>');
+
+        expect(host.plainField).toBe('<span><b>x</b></span>');
+    });
+
+    it('SC-609 prop elements are not part of slotted() or renderSlot() content', async () => {
+        const { host } = await setupPropHost('<span prop="icon">i</span><template prop="heading">h</template>');
+
+        expect(host.hasSlotted()).toBe(false);
+        expect(host.slotted()).toEqual([]);
+        expect(getPart(host, 'box-body').textContent.trim()).toBe('box fallback');
+    });
+
+    it('SC-610 prop takes precedence over slot when both attributes exist', async () => {
+        const { host, children } = await setupPropHost('<span prop="icon" slot="footer" data-role="icon">i</span>', 'icon');
+
+        expect(host.icon).toBe(children[0]);
+        expect(host.hasSlotted('footer')).toBe(false);
+        expect(getPart(host, 'box-footer').textContent.trim()).toBe('box footer fallback');
+    });
 });
 
 describe('SlotCollectorMixin - Lit Updates After Binding', () => {
@@ -232,48 +378,50 @@ describe('SlotCollectorMixin - Lit Updates After Binding', () => {
         expect(host.querySelectorAll('slot')).toHaveLength(0);
     });
 
-    it('SC-1002 a <slot> rendered conditionally after the first update is not bound: it stays as a raw <slot> (documents current limitation)', async () => {
-        document.body.innerHTML = `
-            <sc-conditional-slot-host>
-                <span data-role="content">content</span>
-                <span slot="extra" data-role="extra-content">extra</span>
-            </sc-conditional-slot-host>`;
-        await waitForBinding();
+    // Superseded by SC-1007: with SlotCollectorMixin2 a conditionally rendered slot shows its collected content.
+    // it('SC-1002 a <slot> rendered conditionally after the first update is not bound: it stays as a raw <slot> (documents current limitation)', async () => {
+    //     document.body.innerHTML = `
+    //         <sc-conditional-slot-host>
+    //             <span data-role="content">content</span>
+    //             <span slot="extra" data-role="extra-content">extra</span>
+    //         </sc-conditional-slot-host>`;
+    //     await waitForBinding();
+    //
+    //     /** @type {ConditionalSlotHost} */
+    //     const host = document.querySelector('sc-conditional-slot-host');
+    //     host.showExtra = true;
+    //     await host.updateComplete;
+    //
+    //     expect(getBodyChild(host, 'content')).not.toBeNull();
+    //     expect(getPart(host, 'extra').querySelector(':scope > slot')).not.toBeNull();
+    //     expect(host.querySelector('[data-role="extra-content"]')).toBeNull();
+    // });
 
-        /** @type {ConditionalSlotHost} */
-        const host = document.querySelector('sc-conditional-slot-host');
-        host.showExtra = true;
-        await host.updateComplete;
-
-        expect(getBodyChild(host, 'content')).not.toBeNull();
-        expect(getPart(host, 'extra').querySelector(':scope > slot')).not.toBeNull();
-        expect(host.querySelector('[data-role="extra-content"]')).toBeNull();
-    });
-
-    it('SC-1003 a bound <slot> removed by a conditional re-render loses its content and does not get it back (documents current limitation)', async () => {
-        document.body.innerHTML = `
-            <sc-conditional-slot-host show-extra>
-                <span slot="extra" data-role="extra-content">extra</span>
-            </sc-conditional-slot-host>`;
-        await waitForBinding();
-
-        /** @type {ConditionalSlotHost} */
-        const host = document.querySelector('sc-conditional-slot-host');
-        const extraContent = getPart(host, 'extra').querySelector(':scope > [data-role="extra-content"]');
-
-        expect(extraContent).not.toBeNull();
-
-        host.showExtra = false;
-        await host.updateComplete;
-
-        expect(extraContent.isConnected).toBe(false);
-
-        host.showExtra = true;
-        await host.updateComplete;
-
-        expect(extraContent.isConnected).toBe(false);
-        expect(getPart(host, 'extra').querySelector(':scope > slot')).not.toBeNull();
-    });
+    // Superseded by SC-1008: with SlotCollectorMixin2 a slot removed and re-added by a conditional re-render gets its content back.
+    // it('SC-1003 a bound <slot> removed by a conditional re-render loses its content and does not get it back (documents current limitation)', async () => {
+    //     document.body.innerHTML = `
+    //         <sc-conditional-slot-host show-extra>
+    //             <span slot="extra" data-role="extra-content">extra</span>
+    //         </sc-conditional-slot-host>`;
+    //     await waitForBinding();
+    //
+    //     /** @type {ConditionalSlotHost} */
+    //     const host = document.querySelector('sc-conditional-slot-host');
+    //     const extraContent = getPart(host, 'extra').querySelector(':scope > [data-role="extra-content"]');
+    //
+    //     expect(extraContent).not.toBeNull();
+    //
+    //     host.showExtra = false;
+    //     await host.updateComplete;
+    //
+    //     expect(extraContent.isConnected).toBe(false);
+    //
+    //     host.showExtra = true;
+    //     await host.updateComplete;
+    //
+    //     expect(extraContent.isConnected).toBe(false);
+    //     expect(getPart(host, 'extra').querySelector(':scope > slot')).not.toBeNull();
+    // });
 
     it('SC-1004 slotted nodes are moved, not cloned: identity and event listeners added before binding are kept', async () => {
         const host = document.createElement('sc-reactive-box');
@@ -337,6 +485,55 @@ describe('SlotCollectorMixin - Lit Updates After Binding', () => {
 
         expect(getPart(empty, 'box-body').textContent.trim()).toBe('second');
         expect(getPart(filled, 'box-body').textContent.trim()).toBe('content');
+    });
+
+    it('SC-1007 a slot rendered conditionally after the first update shows its collected content', async () => {
+        document.body.innerHTML = `
+            <sc-conditional-slot-host>
+                <span data-role="content">content</span>
+                <span slot="extra" data-role="extra-content">extra</span>
+            </sc-conditional-slot-host>`;
+        await waitForBinding();
+
+        /** @type {ConditionalSlotHost} */
+        const host = document.querySelector('sc-conditional-slot-host');
+
+        expect(host.querySelector('[data-role="extra-content"]')).toBeNull();
+
+        host.showExtra = true;
+        await host.updateComplete;
+
+        const extraContent = getPart(host, 'extra').querySelector(':scope > [data-role="extra-content"]');
+
+        expect(getBodyChild(host, 'content')).not.toBeNull();
+        expect(extraContent?.checkVisibility()).toBe(true);
+        expect(host.querySelectorAll('slot')).toHaveLength(0);
+    });
+
+    it('SC-1008 a slot removed and re-added by a conditional re-render gets the same content nodes back', async () => {
+        document.body.innerHTML = `
+            <sc-conditional-slot-host show-extra>
+                <span slot="extra" data-role="extra-content">extra</span>
+            </sc-conditional-slot-host>`;
+        await waitForBinding();
+
+        /** @type {ConditionalSlotHost} */
+        const host = document.querySelector('sc-conditional-slot-host');
+        const extraContent = getPart(host, 'extra').querySelector(':scope > [data-role="extra-content"]');
+
+        expect(extraContent).not.toBeNull();
+
+        host.showExtra = false;
+        await host.updateComplete;
+
+        expect(extraContent.isConnected).toBe(false);
+
+        host.showExtra = true;
+        await host.updateComplete;
+
+        expect(getPart(host, 'extra').querySelector(':scope > [data-role="extra-content"]')).toBe(extraContent);
+        expect(extraContent.checkVisibility()).toBe(true);
+        expect(host.querySelectorAll('[data-role="extra-content"]')).toHaveLength(1);
     });
 });
 
@@ -506,20 +703,21 @@ describe('SlotCollectorMixin - Nested / Composed Components', () => {
         expect(leaf.checkVisibility()).toBe(true);
     });
 
-    it('SC-1110 a <slot> inside a not-yet-defined custom element in the template is skipped and left untouched', async () => {
-        document.body.innerHTML = '<sc-undefined-wrapper-host><span data-role="user-content">user</span></sc-undefined-wrapper-host>';
-        await waitForBinding();
+    // Obsolete with SlotCollectorMixin2 (no <slot> scanning, so no foreign slots to skip). See SC-1119 for rendering a slot twice.
+    // it('SC-1110 a <slot> inside a not-yet-defined custom element in the template is skipped and left untouched', async () => {
+    //     document.body.innerHTML = '<sc-undefined-wrapper-host><span data-role="user-content">user</span></sc-undefined-wrapper-host>';
+    //     await waitForBinding();
+    //
+    //     const host = document.querySelector('sc-undefined-wrapper-host');
+    //     const wrapper = host.querySelector(':scope > sc-undefined-wrapper');
+    //     const userContent = host.querySelector('[data-role="user-content"]');
+    //
+    //     expect(getPart(host, 'own-body').contains(userContent)).toBe(true);
+    //     expect(wrapper.contains(userContent)).toBe(false);
+    //     expect(wrapper.querySelector(':scope > slot')?.textContent).toBe('wrapper fallback');
+    // });
 
-        const host = document.querySelector('sc-undefined-wrapper-host');
-        const wrapper = host.querySelector(':scope > sc-undefined-wrapper');
-        const userContent = host.querySelector('[data-role="user-content"]');
-
-        expect(getPart(host, 'own-body').contains(userContent)).toBe(true);
-        expect(wrapper.contains(userContent)).toBe(false);
-        expect(wrapper.querySelector(':scope > slot')?.textContent).toBe('wrapper fallback');
-    });
-
-    it('SC-1111 a <slot> inside a defined non-slot-host custom element still receives the host content', async () => {
+    it('SC-1111 renderSlot inside a defined custom element that is not a slot host renders the host content', async () => {
         document.body.innerHTML = '<sc-plain-wrapper-host><span data-role="user-content">user</span></sc-plain-wrapper-host>';
         await waitForBinding();
 
@@ -533,14 +731,15 @@ describe('SlotCollectorMixin - Nested / Composed Components', () => {
         expect(host.querySelectorAll('slot')).toHaveLength(0);
     });
 
-    it('SC-1112 forwarding a host <slot> into a nested slot host is not supported: slotted content is not rendered (documents current limitation)', async () => {
-        document.body.innerHTML = '<sc-forwarding-host><span data-role="user-content">user</span></sc-forwarding-host>';
-        await waitForBinding();
-
-        const host = document.querySelector('sc-forwarding-host');
-
-        expect(host.querySelector('[data-role="user-content"]')).toBeNull();
-    });
+    // Superseded by SC-1120..SC-1123: with SlotCollectorMixin2 renderSlot can be forwarded into a nested slot host.
+    // it('SC-1112 forwarding a host <slot> into a nested slot host is not supported: slotted content is not rendered (documents current limitation)', async () => {
+    //     document.body.innerHTML = '<sc-forwarding-host><span data-role="user-content">user</span></sc-forwarding-host>';
+    //     await waitForBinding();
+    //
+    //     const host = document.querySelector('sc-forwarding-host');
+    //
+    //     expect(host.querySelector('[data-role="user-content"]')).toBeNull();
+    // });
 
     it("SC-1113 named slot content of the parent goes to the parent's named slot, not to the same-named slot of a template-rendered child", async () => {
         document.body.innerHTML = '<sc-named-composite><span slot="footer" data-role="user-footer">user footer</span></sc-named-composite>';
@@ -647,6 +846,202 @@ describe('SlotCollectorMixin - Nested / Composed Components', () => {
 
         expect(getListItems()).toEqual(['a', 'b', 'c']);
         expect(box.querySelectorAll('[data-role="item"]')).toHaveLength(3);
+    });
+
+    it('SC-1119 rendering the same slot twice shows the content only at the last position; the earlier position stays empty (documents current limitation)', async () => {
+        document.body.innerHTML = '<sc-duplicate-slot-host><span data-role="user-content">user</span></sc-duplicate-slot-host>';
+        await waitForBinding();
+
+        const host = document.querySelector('sc-duplicate-slot-host');
+        const userContent = host.querySelector('[data-role="user-content"]');
+
+        // A node can only be in one place, so it ends up at the last renderSlot call.
+        expect(getPart(host, 'second').contains(userContent)).toBe(true);
+        expect(getPart(host, 'first').textContent.trim()).toBe('');
+        expect(host.querySelectorAll('[data-role="user-content"]')).toHaveLength(1);
+    });
+
+    it('SC-1120 content forwarded with renderSlot into a nested slot host renders in its slot and survives parent re-renders and re-creation of the nested host', async () => {
+        document.body.innerHTML = '<sc-forwarding-host><span data-role="user-content">user</span></sc-forwarding-host>';
+        await waitForBinding();
+
+        /** @type {ForwardingHost} */
+        const host = document.querySelector('sc-forwarding-host');
+        const getBox = () => host.querySelector(':scope > sc-nest-box');
+        const content = getBodyChild(getBox(), 'user-content');
+
+        expect(content?.checkVisibility()).toBe(true);
+
+        host.requestUpdate();
+        await host.updateComplete;
+        await waitForBinding();
+
+        expect(getBodyChild(getBox(), 'user-content')).toBe(content);
+
+        const firstBox = getBox();
+        host.showInner = false;
+        await host.updateComplete;
+
+        expect(getBox()).toBeNull();
+
+        host.showInner = true;
+        await host.updateComplete;
+        await waitForBinding();
+
+        expect(getBox()).not.toBe(firstBox);
+        expect(getBodyChild(getBox(), 'user-content')).toBe(content);
+        expect(host.querySelectorAll('[data-role="user-content"]')).toHaveLength(1);
+    });
+
+    it('SC-1121 a static fallback forwarded with renderSlot into a nested slot host is rendered in its slot', async () => {
+        document.body.innerHTML = '<sc-forwarding-host></sc-forwarding-host>';
+        await waitForBinding();
+
+        /** @type {ForwardingHost} */
+        const host = document.querySelector('sc-forwarding-host');
+        const getBox = () => host.querySelector(':scope > sc-nest-box');
+
+        expect(getPart(getBox(), 'box-body').textContent.trim()).toBe('forward fallback');
+
+        host.showInner = false;
+        await host.updateComplete;
+        host.showInner = true;
+        await host.updateComplete;
+        await waitForBinding();
+
+        expect(getPart(getBox(), 'box-body').textContent.trim()).toBe('forward fallback');
+        expect(getPart(getBox(), 'box-footer')).not.toBeNull();
+    });
+
+    it('SC-1122 a dynamic fallback wrapped in an element and forwarded into a nested slot host keeps updating', async () => {
+        document.body.innerHTML = '<sc-dynamic-forwarding-host wrapped label="first"></sc-dynamic-forwarding-host>';
+        await waitForBinding();
+
+        /** @type {DynamicForwardingHost} */
+        const host = document.querySelector('sc-dynamic-forwarding-host');
+        const box = host.querySelector(':scope > sc-nest-box');
+        const bodyText = () => getPart(box, 'box-body')?.textContent.trim();
+
+        expect(bodyText()).toBe('first');
+
+        for (const label of ['second', '', 'third']) {
+            host.label = label;
+            await host.updateComplete;
+
+            expect(bodyText()).toBe(label);
+        }
+
+        expect(getPart(box, 'box-footer')).not.toBeNull();
+    });
+
+    it('SC-1123 an unwrapped dynamic fallback forwarded into a nested slot host is not supported: updates are lost and clearing it removes the nested host parts (documents current limitation)', async () => {
+        const errors = spyExternalChangeErrors();
+
+        try {
+            document.body.innerHTML = '<sc-dynamic-forwarding-host label="first"></sc-dynamic-forwarding-host>';
+            await waitForBinding();
+
+            /** @type {DynamicForwardingHost} */
+            const host = document.querySelector('sc-dynamic-forwarding-host');
+            const box = host.querySelector(':scope > sc-nest-box');
+
+            expect(getPart(box, 'box-body').textContent.trim()).toBe('first');
+
+            host.label = 'second';
+            await host.updateComplete;
+
+            expect(getPart(box, 'box-body').textContent.trim()).toBe('first');
+
+            host.label = '';
+            await host.updateComplete;
+
+            // Wrap dynamic fallback in an element instead; see SC-1122 and the Slot Support guide.
+            expect(getPart(box, 'box-body')).toBeNull();
+            expect(getPart(box, 'box-footer')).toBeNull();
+        } finally {
+            errors.restore();
+        }
+    });
+
+    it('SC-1124 an unwrapped dynamic list growing inside a nested slot host reports a single external slot change error', async () => {
+        const errors = spyExternalChangeErrors();
+
+        try {
+            document.body.innerHTML = '<sc-list-host></sc-list-host>';
+            await waitForBinding();
+
+            /** @type {ListHost} */
+            const host = document.querySelector('sc-list-host');
+            host.items = ['a', 'b', 'c'];
+            await host.updateComplete;
+            await waitForBinding();
+            host.items = ['a', 'b', 'c', 'd'];
+            await host.updateComplete;
+            await waitForBinding();
+
+            expect(errors.messages).toHaveLength(1);
+            expect(errors.messages[0]).toContain('<sc-nest-box> content changed after slot collection');
+        } finally {
+            errors.restore();
+        }
+    });
+
+    it('SC-1125 clearing an unwrapped dynamic fallback forwarded into a nested slot host reports an external slot change error', async () => {
+        const errors = spyExternalChangeErrors();
+
+        try {
+            document.body.innerHTML = '<sc-dynamic-forwarding-host label="first"></sc-dynamic-forwarding-host>';
+            await waitForBinding();
+
+            /** @type {DynamicForwardingHost} */
+            const host = document.querySelector('sc-dynamic-forwarding-host');
+            host.label = '';
+            await host.updateComplete;
+            await waitForBinding();
+
+            expect(errors.messages).toHaveLength(1);
+            expect(errors.messages[0]).toContain('<sc-nest-box> content changed after slot collection');
+        } finally {
+            errors.restore();
+        }
+    });
+
+    it('SC-1126 static forwarding, wrapped dynamic content and own conditional slots do not report an external slot change error', async () => {
+        const errors = spyExternalChangeErrors();
+
+        try {
+            document.body.innerHTML = `
+                <sc-forwarding-host><span data-role="user-content">user</span></sc-forwarding-host>
+                <sc-dynamic-forwarding-host wrapped label="first"></sc-dynamic-forwarding-host>
+                <sc-wrapped-list-host></sc-wrapped-list-host>
+                <sc-conditional-slot-host show-extra><span slot="extra">extra</span></sc-conditional-slot-host>`;
+            await waitForBinding();
+
+            /** @type {ForwardingHost} */
+            const forwarding = document.querySelector('sc-forwarding-host');
+            /** @type {DynamicForwardingHost} */
+            const dynamic = document.querySelector('sc-dynamic-forwarding-host');
+            /** @type {WrappedListHost} */
+            const list = document.querySelector('sc-wrapped-list-host');
+            /** @type {ConditionalSlotHost} */
+            const conditional = document.querySelector('sc-conditional-slot-host');
+
+            forwarding.requestUpdate();
+            forwarding.showInner = false;
+            await forwarding.updateComplete;
+            forwarding.showInner = true;
+            dynamic.label = '';
+            list.items = ['a', 'b', 'c'];
+            conditional.showExtra = false;
+            await waitForBinding();
+            dynamic.label = 'second';
+            conditional.showExtra = true;
+            await waitForBinding();
+
+            expect(errors.messages).toEqual([]);
+        } finally {
+            errors.restore();
+        }
     });
 });
 
@@ -802,10 +1197,12 @@ COLLECTION TIMING / LIFECYCLE
 [x] SC-107 an element upgraded in a disconnected tree binds both its initial children and children added before connecting
 [x] SC-108 children appended after binding are not moved into slots (documents current behavior)
 [x] SC-109 slotted content is in place as soon as host.updateComplete resolves
-[x] SC-110 'first-render' fires before slots are bound
+[-] SC-110 'first-render' fires before slots are bound
 [x] SC-111 removing the host before binding completes and re-appending it later still binds content once
 [x] SC-112 children appended synchronously right after connecting are bound (same sequence as parsing an already-defined element)
 [x] SC-113 moving the host to another parent before binding completes binds content once in the new position
+[x] SC-114 slotted content is already in place when 'first-render' fires
+[x] SC-115 children appended after binding report a single external slot change error
 
 PRE-BIND STATE (WAITING PERIOD)
 [ ] SC-201 slotted element children are not visible while waiting for binding
@@ -857,16 +1254,16 @@ TEMPLATE ELEMENT SUPPORT
 [ ] SC-509 the <template> element itself is not rendered
 
 PROP ATTRIBUTE SUPPORT
-[ ] SC-601 element with prop="x" is assigned to the property and not slotted
-[ ] SC-602 prop attribute (and slot attribute) is removed from the assigned element
-[ ] SC-603 String-typed property receives serialized markup (nodeToString)
-[ ] SC-604 non-String property receives the element itself
-[ ] SC-605 <template prop="x"> with String type receives the concatenated serialized content
-[ ] SC-606 <template prop="x"> with non-String type receives an array of content nodes
-[ ] SC-607 prop pointing to a non-existent property silently drops the node
-[ ] SC-608 prop pointing to a plain (non-reactive) class field falls back to node assignment
-[ ] SC-609 prop elements are not passed to validateNode
-[ ] SC-610 prop takes precedence over slot when both attributes exist
+[x] SC-601 an element with prop="x" is assigned to the property and not slotted
+[x] SC-602 the prop and slot attributes are removed from the assigned element
+[x] SC-603 a String property receives the serialized markup of the element, including the element itself
+[x] SC-604 a property without a String type receives the element itself
+[x] SC-605 <template prop="x"> with a String property receives its content serialized, without the template itself
+[x] SC-606 <template prop="x"> with a non-String property receives the array of its content nodes
+[x] SC-607 prop pointing to a non-existent property silently drops the node
+[x] SC-608 prop pointing to a plain (non-reactive) field is treated as a String property (Lit's default type) and receives serialized markup
+[x] SC-609 prop elements are not part of slotted() or renderSlot() content
+[x] SC-610 prop takes precedence over slot when both attributes exist
 
 VALIDATENODE OVERRIDE
 [ ] SC-701 default validateNode accepts every node
@@ -889,11 +1286,13 @@ BINDSLOTS (PROTECTED API)
 
 LIT UPDATES AFTER BINDING
 [x] SC-1001 slotted content stays in place, once, after property updates and requestUpdate
-[x] SC-1002 a <slot> rendered conditionally after the first update is not bound: it stays as a raw <slot> (documents current limitation)
-[x] SC-1003 a bound <slot> removed by a conditional re-render loses its content and does not get it back (documents current limitation)
+[-] SC-1002 a <slot> rendered conditionally after the first update is not bound: it stays as a raw <slot> (documents current limitation)
+[-] SC-1003 a bound <slot> removed by a conditional re-render loses its content and does not get it back (documents current limitation)
 [x] SC-1004 slotted nodes are moved, not cloned: identity and event listeners added before binding are kept
 [x] SC-1005 attribute and text bindings on and inside the slot container update without disturbing slotted content
 [x] SC-1006 a binding inside slot fallback content (combo-box no-options pattern) keeps updating when the fallback is used, and is ignored when content is slotted
+[x] SC-1007 a slot rendered conditionally after the first update shows its collected content
+[x] SC-1008 a slot removed and re-added by a conditional re-render gets the same content nodes back
 
 NESTED / COMPOSED COMPONENTS
 [x] SC-1101 a light component slotted inside another light component is collected and bound by its own collector
@@ -905,15 +1304,23 @@ NESTED / COMPOSED COMPONENTS
 [x] SC-1107 nested components work regardless of definition order (parent defined first / child defined first)
 [x] SC-1108 nested components work when the whole tree is created via document.createElement before connecting
 [x] SC-1109 child component inside a parent's slot is never painted before the parent finishes binding
-[x] SC-1110 a <slot> inside a not-yet-defined custom element in the template is skipped and left untouched
-[x] SC-1111 a <slot> inside a defined non-slot-host custom element still receives the host content
-[x] SC-1112 forwarding a host <slot> into a nested slot host is not supported: slotted content is not rendered (documents current limitation)
+[-] SC-1110 a <slot> inside a not-yet-defined custom element in the template is skipped and left untouched
+[x] SC-1111 renderSlot inside a defined custom element that is not a slot host renders the host content
+[-] SC-1112 forwarding a host <slot> into a nested slot host is not supported: slotted content is not rendered (documents current limitation)
 [x] SC-1113 named slot content of the parent goes to the parent's named slot, not to the same-named slot of a template-rendered child
 [x] SC-1114 parent re-render keeps the nested child's bound content intact
 [x] SC-1115 an unwrapped text binding passed into a nested host is not supported: updates do not reach the slot (documents current limitation)
 [x] SC-1116 an element with a binding passed as child content into a nested host renders and updates inside the slot
 [x] SC-1117 an unwrapped dynamic list passed into a nested host is not supported: new items do not reach the slot (documents current limitation)
 [x] SC-1118 a dynamic list wrapped in an element inside a nested host keeps new items inside the slot
+[x] SC-1119 rendering the same slot twice shows the content only at the last position; the earlier position stays empty (documents current limitation)
+[x] SC-1120 content forwarded with renderSlot into a nested slot host renders in its slot and survives parent re-renders and re-creation of the nested host
+[x] SC-1121 a static fallback forwarded with renderSlot into a nested slot host is rendered in its slot
+[x] SC-1122 a dynamic fallback wrapped in an element and forwarded into a nested slot host keeps updating
+[x] SC-1123 an unwrapped dynamic fallback forwarded into a nested slot host is not supported: updates are lost and clearing it removes the nested host parts (documents current limitation)
+[x] SC-1124 an unwrapped dynamic list growing inside a nested slot host reports a single external slot change error
+[x] SC-1125 clearing an unwrapped dynamic fallback forwarded into a nested slot host reports an external slot change error
+[x] SC-1126 static forwarding, wrapped dynamic content and own conditional slots do not report an external slot change error
 
 MIXIN APPLICATION / COMPOSITION
 [ ] SC-1201 mixin works through LightComponentBase together with PropValidatorMixin (mixins order)

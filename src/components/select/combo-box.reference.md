@@ -8,7 +8,7 @@ This document is an operational guide for AI agents and developers maintaining C
 
 - Component: `ComboBox`, conventionally registered as `<combo-box>`.
 - Source: [combo-box.js](./combo-box.js); option model: [ComboOption.js](../../models/ComboOption.js).
-- Base and mixin: [StandardControlBase](../../base/standard-control-base.js), [ListboxMixin](../../mixins/listbox-mixin.js); slot handling: [SlotCollectorMixin](../../mixins/slot-collector-mixin.js).
+- Base and mixin: [StandardControlBase](../../base/standard-control-base.js), [ListboxMixin](../../mixins/listbox-mixin.js); slot handling: [SlotCollectorMixin2](../../mixins/slot-collector-mixin-2.js).
 - Tests: [combo-box.test.js](../../tests/select-inputs/combo-box.test.js).
 - Story: [combo-box.overview.mdx](../../../stories/components/select/combobox/combo-box.overview.mdx). Where the story conflicts with the implementation, use the code and tests.
 - Consumer guide: [combo-box.md](../../../stories/public/llm-guides/combo-box.md), intended for agents using the distributed library and declarations without readable source. It contains usage, customization examples, and consumer-facing prompts.
@@ -95,7 +95,7 @@ These methods are synchronous unless stated otherwise. Call methods that access 
 - Object data can supply `value`, `text`, `label`, `innerHTML`, `selected`, `disabled`, `hidden`, `dataset`, and `ariaset`; display/search text and HTML have different fallbacks.
 - Default slot inputs support `<option>` and rich elements such as `<div data-value="ank">Ankara</div>`, directly or inside a default `<template>`. `<template prop="options">` is also supported. Text nodes and elements without a usable value do not become options.
 - Initial default-slot collection can replace an `options` property assigned before connection; it is not ignored merely because the property was populated. Do not mix sources when precedence matters.
-- `SlotCollectorMixin` collects children once per instance right before the first render (waiting for `DOMContentLoaded` while the document is still being parsed) and binds them before the first `updateComplete` resolves; reconnection does not recollect. Later child changes are not automatically recollected as options.
+- `SlotCollectorMixin2` collects and classifies children once per instance right before the first render (waiting for `DOMContentLoaded` while the document is still being parsed); reconnection does not recollect. ComboBox reads the default slot with `slotted()` in its first `willUpdate()`, so slotted options are applied before the first render. Later child changes are not automatically recollected as options.
 - A `slot="no-options"` node or template supplies the no-results content. Without it, `noOptionsLabel` is used.
 - For rich elements, `aria-selected="true"` selects; the presence of `data-selected` selects even when its value is `"false"`. With multiple initially selected models, the last encountered becomes the internal selection; other initial flags are not explicitly cleared.
 - `options = []` clears the list and selection. Replacing options chooses the last normalized item marked selected, including an item whose value strictly matches the current value; the updated selection becomes the fallback reset value.
@@ -112,8 +112,8 @@ These methods are synchronous unless stated otherwise. Call methods that access 
 
 | Change area | Start here | Related implementation |
 | --- | --- | --- |
-| Option inputs, initial selection, reset | `options` setter, `#toListElement()`, `#parseOption()`, `resetValue` | [ComboOption](../../models/ComboOption.js), [SlotCollectorMixin](../../mixins/slot-collector-mixin.js), [FormControlMixin](../../core/form-control-mixin.js) |
-| Slot precedence and timing | `validateNode()`, `afterSlotsBinded()` | `connectedCallback()`, `bindSlots()` and the collection process in SlotCollectorMixin |
+| Option inputs, initial selection, reset | `options` setter, `#toListElement()`, `#parseOption()`, `resetValue` | [ComboOption](../../models/ComboOption.js), [SlotCollectorMixin2](../../mixins/slot-collector-mixin-2.js), [FormControlMixin](../../core/form-control-mixin.js) |
+| Slot precedence and timing | `willUpdate()` (first update), `renderNoOptionsItem()` | `scheduleUpdate()`, `slotted()` and `renderSlot()` in SlotCollectorMixin2 |
 | Value and selection synchronization | `willUpdate()`, `valueUpdated()`, `#onSelect()`, `#setInputAndDisplay()` | FormControlMixin value updates and reset |
 | Search, keyboard and validation | `filteredOptions`, `#onInputSearch()`, `#openKeyboardBehavior()`, `#closedKeyboardBehavior()`, `#checkValidity()` | FormControlMixin public validation and clear handlers |
 | Open, close, delegation and positioning | `openList()`, `#closeListAndValidate()`, `onRequestClose()`, `onOptionClick()`, `onOptionHover()` | [ListboxMixin](../../mixins/listbox-mixin.js) manages the popover, listeners, positioning and scrolling |
@@ -160,7 +160,7 @@ Component custom events bubble, are composed and cancelable. Their `detail` incl
 
 | Event | When it is dispatched | State available synchronously |
 | --- | --- | --- |
-| `first-render` | During the first Lit update, from the base class. | Do not assume ComboBox's `firstUpdated` has finished caching its elements, or that initial slot binding is complete. |
+| `first-render` | During the first Lit update, from the base class. | Slotted options are already applied. Do not assume ComboBox's `firstUpdated` has finished caching its elements. |
 | `open` | After the mixin opens the popover and schedules positioning. | `open` is `true`; final ComboBox active-index assignment and positioning occur later. The event also marks first interaction. |
 | `close` | Inside `closeList()`, including calls made while closed. | `open` is `false`, `activeIndex` is `-1`; close-and-validate has not yet cleared `filter` or run validation. |
 | `search` | On native search-input `input`, before assigning `filter`. | Read the typed value from `event.detail.originalEvent.target.value`; `filter` still contains its previous value. |
@@ -324,7 +324,7 @@ customElements.define('combo-box', ComboBox);
 </combo-box>
 ```
 
-The value input is a light-DOM native input inside the host, not a form-associated custom-element implementation. The host's `name` and `disabled` are applied to that input, but its `form` attribute is not forwarded. Form reset schedules the component reset in `requestAnimationFrame`; Lit updates may then schedule further updates. Initial slot binding also runs after the first `updateComplete`, so neither `first-render` nor one initial update guarantees that slotted options are bound.
+The value input is a light-DOM native input inside the host, not a form-associated custom-element implementation. The host's `name` and `disabled` are applied to that input, but its `form` attribute is not forwarded. Form reset schedules the component reset in `requestAnimationFrame`; Lit updates may then schedule further updates. Slotted options are applied before the first render, so they are available by `first-render` and the first `updateComplete`.
 
 See the [consumer guide](../../../stories/public/llm-guides/combo-box.md) for form, reset, filtering, event, and styling examples.
 

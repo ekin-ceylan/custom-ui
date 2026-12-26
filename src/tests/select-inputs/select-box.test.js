@@ -831,15 +831,65 @@ describe('SelectBox - Options normalization', () => {
     });
 });
 
-describe('SelectBox - validateNode guards', () => {
-    it('returns true for non-default slots', async () => {
-        const validateSpy = vi.spyOn(SelectBox.prototype, 'validateNode');
+describe('SelectBox - Slot content', () => {
+    it.each(['slot markup', 'options property'])('renders and selects custom-optgroup children from %s', async source => {
+        const markup = `
+            <custom-optgroup label="Cities">
+                <custom-option value="ank" selected>Ankara</custom-option>
+                <custom-option value="ada" disabled>Adana</custom-option>
+            </custom-optgroup>
+            <custom-optgroup label="Unavailable" disabled>
+                <custom-option value="izm">Izmir</custom-option>
+            </custom-optgroup>
+        `;
+        const fixture = await initSelectBox(`<select-box label="City">${source === 'slot markup' ? markup : ''}</select-box>`);
 
-        await initSelectBox('<select-box id="x" label="X"><span slot="suffix">icon</span></select-box>');
+        if (source === 'options property') {
+            const ankara = document.createElement('custom-option');
+            Object.assign(ankara, { value: 'ank', text: 'Ankara', selected: true });
+            const adana = document.createElement('custom-option');
+            Object.assign(adana, { value: 'ada', text: 'Adana', disabled: true });
+            const cities = document.createElement('custom-optgroup');
+            cities.label = 'Cities';
+            cities.append(ankara, adana);
 
-        expect(validateSpy).toHaveBeenCalledWith(expect.any(HTMLSpanElement), 'suffix');
-        expect(validateSpy).toHaveReturnedWith(true);
-        validateSpy.mockRestore();
+            const izmir = document.createElement('custom-option');
+            Object.assign(izmir, { value: 'izm', text: 'Izmir' });
+            const unavailable = document.createElement('custom-optgroup');
+            Object.assign(unavailable, { label: 'Unavailable', disabled: true });
+            unavailable.append(izmir);
+
+            fixture.host.options = [cities, unavailable];
+        }
+        await fixture.host.updateComplete;
+
+        const groups = Array.from(fixture.input.querySelectorAll('optgroup'), group => ({
+            label: group.label,
+            disabled: group.disabled,
+            options: Array.from(group.querySelectorAll('option'), option => [option.value, option.text, option.disabled]),
+        }));
+        expect(groups).toEqual([
+            {
+                label: 'Cities',
+                disabled: false,
+                options: [
+                    ['ank', 'Ankara', false],
+                    ['ada', 'Adana', true],
+                ],
+            },
+            { label: 'Unavailable', disabled: true, options: [['izm', 'Izmir', false]] },
+        ]);
+        expect(fixture.host.value).toBe('ank');
+        expect(fixture.input.value).toBe('ank');
+    });
+
+    it('does not use non-default slot content as options', async () => {
+        const fixture = await initSelectBox('<select-box id="x" label="X"><span slot="suffix">icon</span><option value="a">A</option></select-box>');
+        const optionTexts = Array.from(fixture.input.options, option => option.textContent.trim());
+
+        expect(optionTexts).not.toContain('icon');
+        expect(fixture.host.options.some(option => option instanceof HTMLSpanElement)).toBe(false);
+        expect(fixture.input.querySelector('option[value="a"]')).not.toBeNull();
     });
 
     it('replaces previously assigned options with default slot options', async () => {
@@ -968,7 +1018,11 @@ describe('SelectBox - keyboard and invalid handlers', () => {
             expect(fixture.host.open).toBe(false);
         }
 
-        for (const options of [{ key: 'Tab', code: 'Tab' }, { key: 'Escape', code: 'Escape' }, { key: 'a', code: 'KeyA', ctrlKey: true }]) {
+        for (const options of [
+            { key: 'Tab', code: 'Tab' },
+            { key: 'Escape', code: 'Escape' },
+            { key: 'a', code: 'KeyA', ctrlKey: true },
+        ]) {
             const event = new KeyboardEvent('keydown', { ...options, bubbles: true, cancelable: true });
             fixture.input.dispatchEvent(event);
             expect(event.defaultPrevented, options.key).toBe(false);

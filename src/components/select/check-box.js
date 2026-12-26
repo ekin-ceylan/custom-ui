@@ -1,3 +1,4 @@
+import { html } from 'lit';
 import FormControlBase from '../../base/form-control-base.js';
 import CheckBoxMixin from '../../core/check-box-mixin.js';
 import { mixins } from '../../modules/mixin-utils.js';
@@ -34,5 +35,10 @@ export default class CheckBox extends mixins(FormControlBase, CheckBoxMixin) {
         if (changedProperties.has('value') && this.value !== this.checkedValue && this.value !== this.uncheckedValue) {
             this.onBeforeValueUpdate();
         }
+    }
+
+    /** @override Renders the default-slot content as the checkbox description. */
+    renderDescriptionContent() {
+        return html`${this.renderSlot()}`;
     }
 }

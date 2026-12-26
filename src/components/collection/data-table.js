@@ -16,21 +16,22 @@ import TableCell from '../parts/table-cell.js';
  * verinin sıralanması ve durumun güncellenmesi tüketiciye aittir.
  * `table:` önekli attribute'lar render sırasında içteki table elemanına aktarılır.
  * `field.cellRenderer({ field, item, value, index })` hücre içeriğini özelleştirir.
- * İlk render'da `table-column` ve `table-row`/`table-cell` içerikleri, ilgili property boşsa
- * `fields` ve `items` değerlerine dönüştürülür. Hücre içerikleri render edilen hücreye taşınır.
+ * `fields` `table-column`, `items` ise `table-row` elemanlarını da kabul eder; bunlar atama anında
+ * `TableField` ve satır nesnesine dönüştürülür. İlk render'da slot içindeki sütun/satırlar ilgili property'nin yerine geçer.
+ * Anahtarı olmayan hücreler, atama anındaki `fields` içinde aynı sıradaki sütunun anahtarını kullanır.
+ * Dönüştürülecek part içermeyen diziler aynen saklanır.
+ * Hücre içerikleri render edilen hücreye taşınır.
  */
 export default class DataTable extends LightComponentBase {
-    /** @type {TableColumn[]} */
-    #slotColumns = [];
-    /** @type {TableRow[]} */
-    #slotRows = [];
     /** @type {WeakMap<object, Map<string, ChildNode[]>>} */
     #slotCellContents = new WeakMap();
+    /** @type {TableFieldConfig[]} */
+    #fields = [];
+    /** @type {Record<string, unknown>[]} */
+    #items = [];
 
     static get properties() {
         return {
-            fields: { attribute: false },
-            items: { attribute: false },
             sort: { attribute: false },
         };
     }
@@ -38,42 +39,46 @@ export default class DataTable extends LightComponentBase {
     constructor() {
         super();
 
-        /** @type {TableFieldConfig[]} */
-        this.fields = [];
-        /** @type {Record<string, unknown>[]} */
-        this.items = [];
         /** @type {TableSort[]} Active sort criteria in priority order. */
         this.sort = [];
     }
 
-    // TODO: PROP VALIDATOR EKLE
-
-    /** @override @protected */
-    validateNode(node, slotName) {
-        if (slotName != 'default') return true;
-
-        if (node instanceof TableColumn) this.#slotColumns.push(node);
-        else if (node instanceof TableRow) this.#slotRows.push(node);
-
-        return false;
+    /** @returns {TableFieldConfig[]} */
+    get fields() {
+        return this.#fields;
     }
 
-    /** @inheritdoc */
-    afterSlotsBinded() {
-        if (this.#slotColumns.length && !this.fields.length) {
-            this.fields = this.#slotColumns.map(column => new TableField(column));
-        }
+    /** @param {Array<TableFieldConfig | TableColumn>} value */
+    set fields(value) {
+        if (!Array.isArray(value)) throw new TypeError('fields must be an array');
 
-        if (this.#slotRows.length && !this.items.length) {
-            this.items = this.#slotRows.map(row => this.#parseRow(row));
-        }
+        const oldValue = this.#fields;
+        this.#fields = value.some(field => field instanceof TableColumn) ? value.map(field => (field instanceof TableColumn ? new TableField(field) : field)) : value;
+        this.requestUpdate('fields', oldValue);
+    }
 
-        this.#slotColumns = [];
-        this.#slotRows = [];
+    /** @returns {Record<string, unknown>[]} */
+    get items() {
+        return this.#items;
+    }
+
+    /** @param {Array<Record<string, unknown> | TableRow>} value */
+    set items(value) {
+        if (!Array.isArray(value)) throw new TypeError('items must be an array');
+
+        const oldValue = this.#items;
+        this.#items = value.some(item => item instanceof TableRow)
+            ? value.map(item => (item instanceof TableRow ? this.#parseRow(item) : item))
+            : /** @type {Record<string, unknown>[]} */ (value);
+        this.requestUpdate('items', oldValue);
     }
 
     /** @override @param {Map<string, any>} changedProperties */
     willUpdate(changedProperties) {
+        if (!this.hasUpdated && this.hasSlotted()) {
+            this.#applySlottedContent(this.slotted());
+        }
+
         super.willUpdate(changedProperties);
         if (
             changedProperties.has('sort') &&
@@ -157,6 +162,19 @@ export default class DataTable extends LightComponentBase {
      */
     requestSort(sortKey, field, event) {
         this.dispatchCustomEvent('sort-click', event, { column: sortKey, field, sort: this.sort.map(entry => ({ ...entry })) });
+    }
+
+    /**
+     * Replaces `fields` and `items` with default-slot `table-column` and `table-row` children.
+     * Fields are applied first so cells without a `key` can use the column at the same position.
+     * @param {Node[]} nodes
+     */
+    #applySlottedContent(nodes) {
+        const columns = nodes.filter(node => node instanceof TableColumn);
+        const rows = nodes.filter(node => node instanceof TableRow);
+
+        if (columns.length) this.fields = columns;
+        if (rows.length) this.items = rows;
     }
 
     /**

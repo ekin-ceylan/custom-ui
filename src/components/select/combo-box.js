@@ -30,7 +30,6 @@ export default class ComboBox extends mixins(StandardControlBase, ListboxMixin) 
         };
     }
 
-    #slotOptions = [];
     /** @type {ComboOption[]} */
     #optionList = [];
     /** @type {ComboOption | null} */
@@ -149,6 +148,11 @@ export default class ComboBox extends mixins(StandardControlBase, ListboxMixin) 
     }
 
     willUpdate(changed) {
+        // Slot content is collected before the first render; consume default-slot children as options.
+        if (!this.hasUpdated && this.hasSlotted()) {
+            this.options = this.slotted();
+        }
+
         super.willUpdate(changed);
 
         const matchedOption = this.#optionList.find(o => o.value == this.value) || null;
@@ -159,19 +163,6 @@ export default class ComboBox extends mixins(StandardControlBase, ListboxMixin) 
     }
 
     // #endregion LIFECYCLE METHODS
-
-    /** @override @protected */
-    validateNode(node, slotName) {
-        if (slotName != 'default') return true;
-
-        this.#slotOptions.push(node);
-        return false;
-    }
-
-    /** @inheritdoc */
-    afterSlotsBinded() {
-        if (this.#slotOptions.length > 0) this.options = this.#slotOptions;
-    }
 
     /** @override @protected */
     setupFirstInteraction() {
@@ -544,9 +535,7 @@ export default class ComboBox extends mixins(StandardControlBase, ListboxMixin) 
      * @returns {import('lit').TemplateResult | typeof nothing}
      */
     renderNoOptionsItem() {
-        return html`<div aria-disabled ?hidden=${this.filteredOptions?.length > 0}>
-            <slot name="no-options">${this.noOptionsLabel}</slot>
-        </div>`;
+        return html`<div aria-disabled ?hidden=${this.filteredOptions?.length > 0}>${this.renderSlot('no-options', this.noOptionsLabel)}</div>`;
     }
 
     /** @override Renders the content of the list, including the "no options" item and the list of options. */

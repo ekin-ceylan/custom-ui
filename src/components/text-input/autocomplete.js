@@ -30,7 +30,6 @@ export default class Autocomplete extends mixins(TextControlBase, ListboxMixin, 
         };
     }
 
-    #slotOptions = [];
     /** @type {Suggestion[]} */
     #optionList = [];
     /** @type {Array<object|string>} */
@@ -96,6 +95,16 @@ export default class Autocomplete extends mixins(TextControlBase, ListboxMixin, 
         this.autocomplete = 'off';
     }
 
+    /** @override @param {Map<string, any>} changedProperties */
+    willUpdate(changedProperties) {
+        // Slot content is collected before the first render; consume default-slot children as options.
+        if (!this.hasUpdated && this.hasSlotted()) {
+            this.options = this.slotted();
+        }
+
+        super.willUpdate(changedProperties);
+    }
+
     firstUpdated(changed) {
         super.firstUpdated(changed);
 
@@ -109,22 +118,6 @@ export default class Autocomplete extends mixins(TextControlBase, ListboxMixin, 
         }
     }
     // #endregion LIFECYCLE METHODS
-
-    // #region INTERNAL HOOKS
-    /** @inheritdoc */
-    validateNode(node, slotName) {
-        if (slotName != 'default') return true;
-
-        this.#slotOptions.push(node);
-        return false;
-    }
-
-    /** @inheritdoc */
-    afterSlotsBinded() {
-        if (this.#slotOptions.length > 0) this.options = this.#slotOptions;
-    }
-
-    // #endregion INTERNAL HOOKS
 
     /** @override */
     openList() {

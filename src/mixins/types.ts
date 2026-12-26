@@ -34,6 +34,32 @@ export declare class SlotCollector {
     protected validateNode(node: HTMLElement | Text, slotName: string): boolean;
 }
 
+export declare class SlotCollector2 {
+    /**
+     * Renders the content collected for a slot, or the fallback when there is none.
+     * Use it in `render()` where a `<slot>` would be placed. A slot's nodes can be rendered in one place at a time.
+     * @param name Slot name (`slot="..."` attribute of the children). Defaults to `'default'`.
+     * @param fallback Any Lit renderable shown when the slot has no content. Defaults to `nothing`.
+     * @protected
+     */
+    protected renderSlot(name?: string, fallback?: unknown): unknown;
+
+    /**
+     * Returns the nodes collected for a slot, e.g. to consume them as data instead of rendering them.
+     * Available before the first render (from `willUpdate` on).
+     * @param name Slot name. Defaults to `'default'`.
+     * @protected
+     */
+    protected slotted(name?: string): (HTMLElement | Text)[];
+
+    /**
+     * Whether any content was collected for a slot.
+     * @param name Slot name. Defaults to `'default'`.
+     * @protected
+     */
+    protected hasSlotted(name?: string): boolean;
+}
+
 export interface PropValidator {
     /**
      * Stable component identifier for logs/errors (minify-safe).

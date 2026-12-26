@@ -1,6 +1,8 @@
 import Lookup from '../../components/select/lookup.js';
+import CustomOption from '../../components/parts/custom-option.js';
 
 defineElement('lookup-input', Lookup);
+defineElement('custom-option', CustomOption);
 
 /**
  * Initializes a lookup and exposes its internal controls.
@@ -35,6 +37,33 @@ async function typeSearch(fixture, text) {
 }
 
 describe('Lookup - Options updates', () => {
+    it.each(['slot markup', 'options property'])('renders and selects custom options from %s', async source => {
+        const markup = '<custom-option value="ank" selected>Ankara</custom-option><custom-option value="ada" disabled>Adana</custom-option>';
+        const fixture = await initLookup(`<lookup-input label="City">${source === 'slot markup' ? markup : ''}</lookup-input>`);
+
+        if (source === 'options property') {
+            const ankara = document.createElement('custom-option');
+            Object.assign(ankara, { value: 'ank', text: 'Ankara', selected: true });
+            const adana = document.createElement('custom-option');
+            Object.assign(adana, { value: 'ada', text: 'Adana', disabled: true });
+            fixture.host.options = [ankara, adana];
+            await fixture.host.updateComplete;
+        }
+
+        expect(fixture.host.value).toBe('ank');
+        expect(fixture.input.value).toBe('ank');
+        expect(fixture.host.selectedOption).toEqual({ value: 'ank', label: 'Ankara' });
+
+        fixture.host.filter = 'a';
+        await fixture.host.updateComplete;
+
+        const options = getOptionElements(fixture);
+        expect(options.map(option => [option.dataset.value, option.textContent.trim(), option.getAttribute('aria-disabled')])).toEqual([
+            ['ank', 'Ankara', null],
+            ['ada', 'Adana', 'true'],
+        ]);
+    });
+
     it('LKP-201 accepts string, number, object, and HTMLOptionElement option entries', async () => {
         const fixture = await initLookup('<lookup-input label="City"></lookup-input>');
         const optionElement = document.createElement('option');

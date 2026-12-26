@@ -4,25 +4,26 @@ import LightComponentBase from '../../../base/light-component-base.js';
 
 /**
  * Generic slot host. Renders:
- * `<div data-role="{role}-body"><slot>{role} fallback</slot></div>`
- * `<div data-role="{role}-footer"><slot name="footer">{role} footer fallback</slot></div>`
+ * `<div data-role="{role}-body">{renderSlot('default', '{role} fallback')}</div>`
+ * `<div data-role="{role}-footer">{renderSlot('footer', '{role} footer fallback')}</div>`
  */
 export function createBoxClass(role) {
     return class extends LightComponentBase {
         render() {
-            return html`<div data-role="${role}-body"><slot>${role} fallback</slot></div>
-                <div data-role="${role}-footer"><slot name="footer">${role} footer fallback</slot></div>`;
+            return html`<div data-role="${role}-body">${this.renderSlot('default', `${role} fallback`)}</div>
+                <div data-role="${role}-footer">${this.renderSlot('footer', `${role} footer fallback`)}</div>`;
         }
     };
 }
 
-/** `createBoxClass('box')` that records every afterSlotsBinded call in `bindCalls`. */
+/** `createBoxClass('box')` that records, on first render, whether any slot content was collected (`bindCalls`). */
 export function createLifeBoxClass() {
     return class extends createBoxClass('box') {
         bindCalls = [];
 
-        afterSlotsBinded(hasProjectedContent) {
-            this.bindCalls.push(hasProjectedContent);
+        firstUpdated(changedProperties) {
+            super.firstUpdated(changedProperties);
+            this.bindCalls.push(this.hasSlotted('default') || this.hasSlotted('footer'));
         }
     };
 }
@@ -39,32 +40,55 @@ export function uniqueTag() {
 export class NestComposite extends LightComponentBase {
     render() {
         return html`<sc-nest-box><span data-role="static-child">static</span></sc-nest-box>
-            <div data-role="composite-body"><slot>composite fallback</slot></div>`;
+            <div data-role="composite-body">${this.renderSlot('default', 'composite fallback')}</div>`;
     }
 }
 
-/** `<slot>` inside a never-defined `<sc-undefined-wrapper>` + own `own-body` default slot. */
-export class UndefinedWrapperHost extends LightComponentBase {
+/** Renders the default slot twice: `<div data-role="first">` and then `<div data-role="second">`, each with its own fallback. */
+export class DuplicateSlotHost extends LightComponentBase {
     render() {
-        return html`<sc-undefined-wrapper><slot>wrapper fallback</slot></sc-undefined-wrapper>
-            <div data-role="own-body"><slot>own fallback</slot></div>`;
+        return html`<div data-role="first">${this.renderSlot('default', 'first fallback')}</div>
+            <div data-role="second">${this.renderSlot('default', 'second fallback')}</div>`;
     }
 }
 
 /** Defined custom element that is not a slot host. */
 export class PlainWrapper extends HTMLElement {}
 
-/** Own default `<slot>` placed inside `<sc-plain-wrapper>`. */
+/** Own default slot rendered inside `<sc-plain-wrapper>`. */
 export class PlainWrapperHost extends LightComponentBase {
     render() {
-        return html`<sc-plain-wrapper><slot>plain fallback</slot></sc-plain-wrapper>`;
+        return html`<sc-plain-wrapper>${this.renderSlot('default', 'plain fallback')}</sc-plain-wrapper>`;
     }
 }
 
-/** Own default `<slot>` forwarded into a nested slot host `<sc-nest-box>`. */
+/**
+ * Own default slot rendered as children of a nested slot host while `showInner` (default true) is set:
+ * `<sc-nest-box>{renderSlot('default', 'forward fallback')}</sc-nest-box>`
+ */
 export class ForwardingHost extends LightComponentBase {
+    static properties = { showInner: { type: Boolean } };
+
+    constructor() {
+        super();
+        this.showInner = true;
+    }
+
     render() {
-        return html`<sc-nest-box><slot>forward fallback</slot></sc-nest-box>`;
+        return this.showInner ? html`<sc-nest-box>${this.renderSlot('default', 'forward fallback')}</sc-nest-box>` : nothing;
+    }
+}
+
+/**
+ * Forwards a fallback bound to `label` into a nested slot host:
+ * `<sc-nest-box>{renderSlot('default', wrapped ? <span data-role="label">{label}</span> : label)}</sc-nest-box>`
+ */
+export class DynamicForwardingHost extends LightComponentBase {
+    static properties = { label: { type: String }, wrapped: { type: Boolean } };
+
+    render() {
+        const fallback = this.wrapped ? html`<span data-role="label">${this.label}</span>` : this.label;
+        return html`<sc-nest-box>${this.renderSlot('default', fallback)}</sc-nest-box>`;
     }
 }
 
@@ -72,7 +96,7 @@ export class ForwardingHost extends LightComponentBase {
 export class NamedComposite extends LightComponentBase {
     render() {
         return html`<sc-nest-box><span slot="footer" data-role="static-footer">static footer</span></sc-nest-box>
-            <div data-role="composite-footer"><slot name="footer">composite footer fallback</slot></div>`;
+            <div data-role="composite-footer">${this.renderSlot('footer', 'composite footer fallback')}</div>`;
     }
 }
 
@@ -83,7 +107,7 @@ export class ReactiveComposite extends LightComponentBase {
     render() {
         return html`<div data-role="label">${this.label}</div>
             <sc-nest-box><span data-role="static-child">static</span></sc-nest-box>
-            <div data-role="composite-body"><slot></slot></div>`;
+            <div data-role="composite-body">${this.renderSlot()}</div>`;
     }
 }
 
@@ -129,16 +153,16 @@ export class WrappedListHost extends ListHost {
 /**
  * Box with reactive parts around its slots:
  * `<div data-role="label">{label}</div>`
- * `<div data-role="box-body" data-tone={tone}>{prefix}<slot>box fallback</slot></div>`
- * `<div data-role="box-footer"><slot name="footer">box footer fallback</slot></div>`
+ * `<div data-role="box-body" data-tone={tone}>{prefix}{renderSlot('default', 'box fallback')}</div>`
+ * `<div data-role="box-footer">{renderSlot('footer', 'box footer fallback')}</div>`
  */
 export class ReactiveBox extends LightComponentBase {
     static properties = { label: { type: String }, tone: { type: String }, prefix: { type: String } };
 
     render() {
         return html`<div data-role="label">${this.label}</div>
-            <div data-role="box-body" data-tone=${this.tone ?? ''}>${this.prefix ?? ''}<slot>box fallback</slot></div>
-            <div data-role="box-footer"><slot name="footer">box footer fallback</slot></div>`;
+            <div data-role="box-body" data-tone=${this.tone ?? ''}>${this.prefix ?? ''}${this.renderSlot('default', 'box fallback')}</div>
+            <div data-role="box-footer">${this.renderSlot('footer', 'box footer fallback')}</div>`;
     }
 }
 
@@ -147,28 +171,57 @@ export class ConditionalSlotHost extends LightComponentBase {
     static properties = { showExtra: { type: Boolean, attribute: 'show-extra' } };
 
     render() {
-        return html`<div data-role="box-body"><slot>box fallback</slot></div>
-            ${this.showExtra ? html`<div data-role="extra"><slot name="extra">extra fallback</slot></div>` : nothing}`;
+        return html`<div data-role="box-body">${this.renderSlot('default', 'box fallback')}</div>
+            ${this.showExtra ? html`<div data-role="extra">${this.renderSlot('extra', 'extra fallback')}</div>` : nothing}`;
     }
 }
 
-/** Fallback content bound to a reactive property (combo-box `no-options` pattern): `<div data-role="box-body"><slot>{fallbackLabel}</slot></div>` */
+/** Fallback content bound to a reactive property (combo-box `no-options` pattern): `<div data-role="box-body">{renderSlot('default', fallbackLabel)}</div>` */
 export class FallbackBindingHost extends LightComponentBase {
     static properties = { fallbackLabel: { type: String, attribute: 'fallback-label' } };
 
     render() {
-        return html`<div data-role="box-body"><slot>${this.fallbackLabel}</slot></div>`;
+        return html`<div data-role="box-body">${this.renderSlot('default', this.fallbackLabel)}</div>`;
     }
 }
 
+/**
+ * Host with properties that `prop="..."` children can target, plus a default and a `footer` slot:
+ * - `heading`: String property (receives serialized markup)
+ * - `icon`, `parts`: properties without a type (receive the element / template content nodes)
+ * - `plainField`: plain, non-reactive field
+ */
+export class PropHost extends LightComponentBase {
+    static properties = {
+        heading: { type: String },
+        icon: { attribute: false },
+        parts: { attribute: false },
+    };
+
+    constructor() {
+        super();
+        this.heading = '';
+        this.icon = null;
+        this.parts = null;
+        this.plainField = null;
+    }
+
+    render() {
+        return html`<div data-role="box-body">${this.renderSlot('default', 'box fallback')}</div>
+            <div data-role="box-footer">${this.renderSlot('footer', 'box footer fallback')}</div>`;
+    }
+}
+
+defineElement('sc-prop-host', PropHost);
 defineElement('sc-life-box', createLifeBoxClass());
 defineElement('sc-nest-box', createBoxClass('box'));
 defineElement('sc-nest-panel', createBoxClass('panel'));
 defineElement('sc-nest-composite', NestComposite);
-defineElement('sc-undefined-wrapper-host', UndefinedWrapperHost);
+defineElement('sc-duplicate-slot-host', DuplicateSlotHost);
 defineElement('sc-plain-wrapper', PlainWrapper);
 defineElement('sc-plain-wrapper-host', PlainWrapperHost);
 defineElement('sc-forwarding-host', ForwardingHost);
+defineElement('sc-dynamic-forwarding-host', DynamicForwardingHost);
 defineElement('sc-named-composite', NamedComposite);
 defineElement('sc-reactive-composite', ReactiveComposite);
 defineElement('sc-text-binding-host', TextBindingHost);

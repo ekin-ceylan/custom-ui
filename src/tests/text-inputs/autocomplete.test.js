@@ -170,6 +170,35 @@ describe('Autocomplete - Value contract', () => {
 });
 
 describe('Autocomplete - List open / close / filtering', () => {
+    it.each(['slot markup', 'options property'])('filters and selects custom suggestions from %s', async source => {
+        const markup = '<suggestion-option suggestion-text="Ankara">Capital</suggestion-option><suggestion-option disabled>Adana</suggestion-option>';
+        const fixture = await initTestFixture(`<auto-complete label="City">${source === 'slot markup' ? markup : ''}</auto-complete>`);
+
+        if (source === 'options property') {
+            const ankara = document.createElement('suggestion-option');
+            Object.assign(ankara, { suggestionText: 'Ankara', textContent: 'Capital' });
+            const adana = document.createElement('suggestion-option');
+            Object.assign(adana, { textContent: 'Adana', disabled: true });
+            fixture.host.options = [ankara, adana];
+            await fixture.host.updateComplete;
+        }
+
+        await fixture.user.type(fixture.input, 'a');
+        await fixture.host.updateComplete;
+
+        expect(fixture.host.filteredOptions.map(option => option.suggestionText)).toEqual(['Ankara', 'Adana']);
+        const options = Array.from(fixture.host.querySelectorAll('[role="listbox"] [role="option"]'));
+        expect(options.map(option => [option.textContent.trim(), option.hasAttribute('aria-disabled')])).toEqual([
+            ['Capital', false],
+            ['Adana', true],
+        ]);
+
+        await fixture.user.click(options[0]);
+        await fixture.host.updateComplete;
+        expect(fixture.host.value).toBe('Ankara');
+        expect(fixture.input.value).toBe('Ankara');
+    });
+
     afterEach(() => {
         document.body.innerHTML = '';
     });

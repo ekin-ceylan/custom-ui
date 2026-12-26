@@ -15,6 +15,8 @@ export default class Carousel extends LightComponentBase {
     #viewport = null;
     /** @type {HTMLElement | null} */
     #track = null;
+    /** @type {Element[]} Element children collected from the default slot, rendered into the track. */
+    #slottedCards = [];
     /** @type {Element[]} */
     #cards = [];
     #positions = [0];
@@ -59,12 +61,20 @@ export default class Carousel extends LightComponentBase {
         this.#paint(this.#positions[this.#page]);
     }
 
-    /** @param {HTMLElement | Text} node */
-    validateNode(node) {
-        return node instanceof Element;
+    /** @override @param {Map<string, any>} changedProperties */
+    willUpdate(changedProperties) {
+        // Slot content is collected before the first render; only element children become cards.
+        if (!this.hasUpdated) {
+            this.#slottedCards = this.slotted().filter(node => node instanceof Element);
+        }
+
+        super.willUpdate(changedProperties);
     }
 
-    afterSlotsBinded() {
+    /** @override @param {Map<string, any>} changedProperties */
+    firstUpdated(changedProperties) {
+        super.firstUpdated(changedProperties);
+
         const viewport = this.querySelector(':scope > [data-role="viewport"]');
         const track = viewport?.firstElementChild;
         if (!(viewport instanceof HTMLElement) || !(track instanceof HTMLElement)) throw new Error('Carousel viewport and track were not rendered.');
@@ -283,7 +293,7 @@ export default class Carousel extends LightComponentBase {
                 @dragstart=${this.#onDragStart}
                 @focusin=${this.#onFocusIn}
             >
-                <div data-role="track"><slot></slot></div>
+                <div data-role="track">${this.#slottedCards}</div>
             </div>
         `;
     }

@@ -2,7 +2,7 @@ import { LitElement } from 'lit';
 import { getMessages } from '../i18n/locale.js';
 import { mixins } from '../modules/mixin-utils.js';
 import PropValidatorMixin from '../mixins/prop-validator-mixin.js';
-import SlotCollectorMixin from '../mixins/slot-collector-mixin.js';
+import SlotCollectorMixin2 from '../mixins/slot-collector-mixin-2.js';
 
 /**
  * @typedef {keyof import('../i18n/types').LocaleRegistry} LocaleKey
@@ -19,7 +19,7 @@ import SlotCollectorMixin from '../mixins/slot-collector-mixin.js';
  * - `createRenderRoot()` returns `this`, so styles and DOM are not encapsulated.
  * @abstract Not intended to be used directly in component definitions (for example, with customElements.define). Extend this class to create concrete components.
  */
-export default class LightComponentBase extends mixins(LitElement, SlotCollectorMixin, PropValidatorMixin) {
+export default class LightComponentBase extends mixins(LitElement, SlotCollectorMixin2, PropValidatorMixin) {
     #lang = null;
 
     /**

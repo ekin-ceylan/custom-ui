@@ -1,39 +1,53 @@
-import { html } from 'lit';
-import LightComponentBase from '../../base/light-component-base.js';
-
-export default class CustomOption extends LightComponentBase {
-    static get properties() {
-        return {
-            ...super.properties,
-            label: { type: String },
-            text: { type: String, noaccessor: true },
-            value: { type: String },
-            selected: { type: Boolean },
-            disabled: { type: Boolean },
-            hidden: { type: Boolean },
-        };
+/**
+ * Declares a select option in markup or code. Select components read it once when it is assigned
+ * (as slot content or through `options`); later changes are not reflected.
+ * Properties reflect to attributes, so markup and code produce the same element.
+ */
+export default class CustomOption extends HTMLElement {
+    /** @returns {string} */
+    get value() {
+        return this.getAttribute('value') ?? '';
+    }
+    /** @param {string | null | undefined} value */
+    set value(value) {
+        if (value == null) this.removeAttribute('value');
+        else this.setAttribute('value', String(value));
     }
 
+    /** @returns {string} */
+    get label() {
+        return this.getAttribute('label') ?? '';
+    }
+    /** @param {string | null | undefined} value */
+    set label(value) {
+        if (value == null) this.removeAttribute('label');
+        else this.setAttribute('label', String(value));
+    }
+
+    /** @returns {string} The trimmed text content. */
     get text() {
         return this.textContent.trim();
     }
-
-    constructor() {
-        super();
-
-        /** @type {string} */
-        this.label = '';
-        /** @type {string} */
-        this.value = '';
-        /** @type {boolean} */
-        this.selected = false;
-        /** @type {boolean} */
-        this.disabled = false;
-        /** @type {boolean} */
-        this.hidden = false;
+    /** @param {string | null | undefined} value */
+    set text(value) {
+        this.textContent = value ?? '';
     }
 
-    render() {
-        return html`<slot></slot>`;
+    /** @returns {boolean} */
+    get selected() {
+        return this.hasAttribute('selected');
+    }
+    /** @param {boolean} value */
+    set selected(value) {
+        this.toggleAttribute('selected', Boolean(value));
+    }
+
+    /** @returns {boolean} */
+    get disabled() {
+        return this.hasAttribute('disabled');
+    }
+    /** @param {boolean} value */
+    set disabled(value) {
+        this.toggleAttribute('disabled', Boolean(value));
     }
 }
