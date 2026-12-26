@@ -1,4 +1,4 @@
-import { cdp, page } from '@vitest/browser/context';
+import { cdp, page, userEvent } from '@vitest/browser/context';
 import Carousel from '../../components/collection/carousel.js';
 import './carousel.test.css';
 
@@ -6,13 +6,13 @@ defineElement('typed-carousel', Carousel);
 
 const viewportHeight = 600;
 
-async function initCarousel(width, cardCount = 4) {
+async function initCarousel(width, cardCount = 4, content = index => `Card ${index + 1}`) {
     await page.viewport(width, viewportHeight);
 
     const carousel = new Carousel();
     const cards = Array.from({ length: cardCount }, (_, index) => {
         const card = document.createElement('article');
-        card.textContent = `Card ${index + 1}`;
+        card.innerHTML = content(index);
         return card;
     });
     carousel.append(...cards);
@@ -90,6 +90,27 @@ async function dragBy(element, dx, type = 'mouse') {
     await pointer.moveBy(dx);
     await pointer.up();
 }
+
+/** @param {Element} element @param {'mouse' | 'touch'} [type] */
+async function tap(element, type = 'mouse') {
+    const pointer = createPointer(type);
+    await pointer.down(centerOf(element));
+    await pointer.up();
+}
+
+/** @param {Element} element @param {Element} viewport */
+function isInsideViewport(element, viewport) {
+    const rect = element.getBoundingClientRect();
+    const bounds = viewport.getBoundingClientRect();
+    return rect.left >= bounds.left - 0.5 && rect.right <= bounds.right + 0.5;
+}
+
+const controlsCard = index => `
+    <a href="#card-${index}">Link ${index}</a>
+    <button type="button">Button ${index}</button>
+    <input type="checkbox" aria-label="Check ${index}">
+    <input type="text" aria-label="Text ${index}">
+`;
 
 let originalViewport;
 
@@ -379,6 +400,99 @@ describe('Carousel dragging and swiping', () => {
     });
 });
 
+describe('Carousel interactive content and accessibility', () => {
+    it.each(['mouse', 'touch'])('INTERACT-001 activates card links and form controls on %s without navigating the carousel', async type => {
+        const { carousel, cards, viewport } = await initCarousel(768, 4, controlsCard);
+        const onPageChange = vi.fn();
+        carousel.addEventListener('page-change', onPageChange);
+        const link = cards[0].querySelector('a');
+        const button = cards[0].querySelector('button');
+        const [checkbox, textInput] = cards[0].querySelectorAll('input');
+        const onLinkClick = vi.fn(event => event.preventDefault());
+        const onButtonClick = vi.fn();
+        link.addEventListener('click', onLinkClick);
+        button.addEventListener('click', onButtonClick);
+
+        await tap(link, type);
+        await tap(button, type);
+        await tap(checkbox, type);
+        await tap(textInput, type);
+
+        await expect.poll(() => onLinkClick).toHaveBeenCalledOnce();
+        await expect.poll(() => onButtonClick).toHaveBeenCalledOnce();
+        await expect.poll(() => checkbox.checked).toBe(true);
+        await expect.poll(() => document.activeElement).toBe(textInput);
+        expect(edgeOffset(cards[0], viewport)).toBeCloseTo(0, 1);
+        expect(carousel.currentPage).toBe(1);
+        expect(onPageChange).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['link', 'mouse', 'a'],
+        ['link', 'touch', 'a'],
+        ['button', 'mouse', 'button'],
+        ['button', 'touch', 'button'],
+        ['checkbox', 'mouse', 'input[type="checkbox"]'],
+        ['checkbox', 'touch', 'input[type="checkbox"]'],
+    ])('INTERACT-002 does not activate a %s when a %s drag starts on it', async (_, type, selector) => {
+        const { carousel, cards, viewport } = await initCarousel(768, 4, controlsCard);
+        const control = cards[0].querySelector(selector);
+        const onClick = vi.fn(event => event.preventDefault());
+        control.addEventListener('click', onClick);
+
+        await dragBy(control, -120, type);
+
+        await expectCardAtEdge(cards[1], viewport, 'left');
+        expect(carousel.currentPage).toBe(2);
+        expect(onClick).not.toHaveBeenCalled();
+        if (control instanceof HTMLInputElement) expect(control.checked).toBe(false);
+    });
+
+    it('INTERACT-003 keeps the selected card control when the carousel position changes', async () => {
+        const { carousel, cards, viewport } = await initCarousel(768, 4, index => `<label><input type="radio" name="plan" value="${index}"> Plan ${index}</label>`);
+        const radios = cards.map(card => card.querySelector('input'));
+        const checkedValue = () => radios.find(radio => radio.checked)?.value;
+
+        await tap(radios[1]);
+        expect(checkedValue()).toBe('1');
+
+        await dragBy(viewport, -120);
+        await expectCardAtEdge(cards[1], viewport, 'left');
+        expect(checkedValue()).toBe('1');
+
+        carousel.currentPage = carousel.pageCount;
+        await expectCardAtEdge(cards[3], viewport, 'right');
+        expect(checkedValue()).toBe('1');
+
+        await page.viewport(767, viewportHeight);
+        await expect.poll(() => carousel.pageCount).toBe(4);
+        expect(checkedValue()).toBe('1');
+    });
+
+    it('INTERACT-004 keeps focused card controls visible when tabbing to cards outside the viewport', async () => {
+        const { carousel, cards, viewport } = await initCarousel(768, 4, index => `<button type="button">Button ${index}</button>`);
+        const buttons = cards.map(card => card.querySelector('button'));
+        const onPageChange = vi.fn();
+        carousel.addEventListener('page-change', onPageChange);
+        buttons[0].focus();
+
+        for (const button of buttons.slice(1)) {
+            await userEvent.tab();
+            expect(document.activeElement).toBe(button);
+            await expect.poll(() => isInsideViewport(button, viewport)).toBe(true);
+        }
+        expect(carousel.currentPage).toBe(carousel.pageCount);
+        expect(onPageChange.mock.lastCall[0].detail.originalEvent.type).toBe('focusin');
+
+        for (const button of buttons.slice(0, -1).reverse()) {
+            await userEvent.tab({ shift: true });
+            expect(document.activeElement).toBe(button);
+            await expect.poll(() => isInsideViewport(button, viewport)).toBe(true);
+        }
+        expect(carousel.currentPage).toBe(1);
+    });
+});
+
 /*
  * Carousel test cases
  *
@@ -409,9 +523,9 @@ describe('Carousel dragging and swiping', () => {
  * [x] DRAG-007 — Dragging one carousel does not change the position or page of another.
  *
  * Interactive content and accessibility
- * [ ] INTERACT-001 — Card links and form controls work on click or tap without starting carousel navigation.
- * [ ] INTERACT-002 — Dragging from interactive content does not accidentally activate that content.
- * [ ] INTERACT-003 — Changing carousel position does not change which card's form control is selected.
- * [ ] INTERACT-004 — Keyboard focus on card controls remains visible, including when tabbing to a card
+ * [x] INTERACT-001 — Card links and form controls work on click or tap without starting carousel navigation.
+ * [x] INTERACT-002 — Dragging from interactive content does not accidentally activate that content.
+ * [x] INTERACT-003 — Changing carousel position does not change which card's form control is selected.
+ * [x] INTERACT-004 — Keyboard focus on card controls remains visible, including when tabbing to a card
  *                    that was outside the viewport.
  */
