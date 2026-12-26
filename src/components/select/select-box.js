@@ -5,16 +5,26 @@ import Option from '../../models/Option.js';
 import OptionGroup from '../../models/OptionGroup.js';
 import CustomOption from '../parts/custom-option.js';
 import CustomOptgroup from '../parts/custom-optgroup.js';
-import OptionsControlBase from '../../base/options-control-base.js';
+import StandardControlBase from '../../base/standard-control-base.js';
 import Keys from '../../enums/Keys.js';
+import { chevronDown } from '../../modules/icons.js';
 
 /**
- * A custom select box component that extends the OptionsControlBase.
+ * A custom select box component that extends the StandardControlBase.
  * Provides enhanced functionality for handling options, groups, and selection state.
- * @extends {OptionsControlBase}
+ * @extends {StandardControlBase}
  */
-export default class SelectBox extends OptionsControlBase {
+export default class SelectBox extends StandardControlBase {
     // #region STATICS, FIELDS, GETTERS
+
+    static get properties() {
+        return {
+            ...super.properties,
+            open: { type: Boolean, attribute: false }, // Açık / kapalı
+            noOptionsLabel: { type: String, attribute: 'no-options-label' },
+            options: { type: Array, attribute: false, noAccessor: true }, // Options array, can contain Option, OptionGroup, or ComboOption objects
+        };
+    }
 
     #cachedInput = undefined;
     #mouseFlag = false;
@@ -120,6 +130,15 @@ export default class SelectBox extends OptionsControlBase {
     }
 
     // #endregion STATICS, FIELDS, GETTERS
+
+    constructor() {
+        super();
+
+        /** @type {boolean} */
+        this.open = false;
+        /** @type {string} */
+        this.noOptionsLabel = this.localeMessages?.noOptionsLabel;
+    }
 
     willUpdate(changing) {
         // Slot content is collected before the first render; consume default-slot children as options.
@@ -303,7 +322,20 @@ export default class SelectBox extends OptionsControlBase {
 
     // #endregion PRIVATE METHODS
 
-    /** @override */
+    /**
+     * Renders the indicator icon for the control, typically a chevron or arrow, indicating that the control can be expanded or collapsed.
+     * This method can be overridden in subclasses to provide a custom indicator.
+     * @returns {import('lit').TemplateResult | typeof nothing}
+     */
+    renderIndicator() {
+        return chevronDown(2, { role: 'presentation', 'data-chevron': 'true' });
+    }
+
+    /**
+     * Renders a disabled option element with the noOptionsLabel if there are no options available and a label is provided. Otherwise, returns an empty template.
+     * @abstract
+     * @return {import('lit').TemplateResult | typeof nothing}
+     */
     renderNoOptions() {
         const isHidden = this.hasOptions || !this.noOptionsLabel;
         return isHidden ? nothing : html`<option disabled>${this.noOptionsLabel}</option>`;
