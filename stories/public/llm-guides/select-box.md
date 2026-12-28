@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Use this guide to answer questions, use `SelectBox` in an application, or customize it without changing the library. It describes the current `custom-ui` 0.9.20 source implementation; other builds may differ. Do not assume that features or guarantees not described here exist. The consuming project is assumed to have the library's minified build, its type declarations, and this guide.
+Use this guide to answer questions, use `SelectBox` in an application, or customize it without changing the library. It describes the current `custom-ui` source implementation; released or installed builds may differ. Do not assume that features or guarantees not described here exist. The consuming project is assumed to have the library's minified build, its type declarations, and this guide.
 
 `SelectBox` is a single-value Web Component that renders a native `<select>`. It supports native option groups but does not provide ComboBox-style search. This guide covers the exported `SelectBox` class, conventionally registered as `<select-box>`. Examples are JavaScript; use the declarations supplied with the installed build when writing TypeScript.
 
@@ -58,7 +58,7 @@ Boolean HTML attributes are true when present: use `required`, not `required="fa
 
 ## Options, groups, and selection
 
-Supply options as default children, in a default `<template>`, through `<template prop="options">`, or by assigning the `options` property. Initial default children can replace an `options` property assigned before connection, even if it is already populated. Avoid mixing sources when precedence matters. Initial slot binding occurs after the first `updateComplete`; later child changes are not automatically recollected.
+Supply options as default children, in a default `<template>`, through `<template prop="options">`, or by assigning the `options` property. Initial default children are collected before the first render and consumed during the first `willUpdate`; they can replace an `options` property assigned before connection, even if it is already populated. An empty `<template></template>` explicitly supplies an empty options list and also replaces an earlier property assignment. Avoid mixing sources when precedence matters. Later child changes are not automatically recollected.
 
 ```html
 <select-box name="city" label="City" placeholder="Choose a city">
@@ -132,7 +132,7 @@ The selected markers used by `reset()` come from the current normalized options,
 
 Default validation checks native `valueMissing` and uses a localized required message. Automatic validation is normally gated until the first `open` event. A native `invalid` event and the clear button can force validation earlier. The component's `checkValidity()` is different from the native select's `checkValidity()`, which can dispatch a native `invalid` event.
 
-Lit updates are asynchronous. After assigning `value` or `options`, wait for updates before reading the native select or rendered DOM; an update can schedule another update. `first-render` and the first update alone do not guarantee that initial default children have been bound.
+Lit updates are asynchronous. If the document is still parsing, the first update waits until parsing completes. After assigning `value` or `options`, wait for updates before reading the native select or rendered DOM; an update can schedule another update. Initial options are consumed before the first render, but `first-render` does not guarantee that all component initialization has finished.
 
 ```js
 const city = document.querySelector('#city-form select-box');
@@ -164,7 +164,7 @@ Component custom events bubble, are composed and cancelable. Canceling them does
 | `open`, `close` | Dispatched on tracked state transitions **before** `open` is assigned its new value. The native popup is browser-controlled; do not treat these events or `open` as a guaranteed native-popup state. |
 | `validate` | When validation runs; read `event.detail.validationMessage`. On the native change path it precedes the component `change` event if validation is not gated. |
 | `update` | During a Lit update when `value` changed and the component's synchronization reports an update. It is not guaranteed for every selection or every programmatic assignment. |
-| `first-render` | During the first update, before all initialization and default-slot binding are necessarily complete. |
+| `first-render` | During the first update, after initial options have been consumed but before all component initialization is necessarily complete. |
 
 Earlier builds named the base `first-render` event `load`; update listeners when upgrading.
 
@@ -228,6 +228,15 @@ select-box [data-role="error-message"] { color: #b00020; }
 ```
 
 Adapt the styles and test them in target browsers. The native popup has platform-specific rendering and cannot be assumed to follow all application CSS. A subclass registered under another tag needs matching selectors.
+
+To avoid showing unprocessed children before the first render, load these separate rules for the registered tag before its markup:
+
+```css
+select-box:not(:defined) { display: none; pointer-events: none; }
+select-box:state(collecting) { display: none; pointer-events: none; }
+```
+
+The second rule hides the host while its children are collected. Keep the rules separate so browsers without `:state()` support still apply the first; such browsers cannot use the collecting rule to prevent a flash after definition. Adjust both selectors for a different tag.
 
 ## Localization
 

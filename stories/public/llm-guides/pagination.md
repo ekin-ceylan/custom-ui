@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Use this guide to answer questions, use `Pagination` in an application, or customize it without changing the library. It describes the current `custom-ui` 0.9.20 source implementation; other builds may differ. The consuming project is assumed to have the library's minified build, its type declarations, and this guide. Do not assume features or guarantees not described here exist.
+Use this guide to answer questions, use `Pagination` in an application, or customize it without changing the library. It describes the current `custom-ui` source implementation; released or installed builds may differ. The consuming project is assumed to have the library's minified build, its type declarations, and this guide. Do not assume features or guarantees not described here exist.
 
 `Pagination` provides page-based navigation controls. It does not load data, change the URL, or update the current page itself: the application handles requests and supplies the state. This guide uses `<typed-pagination>` as the custom-element name; Storybook uses `<t-pagination>`. Examples are JavaScript; use the declarations supplied with the installed build for TypeScript.
 
@@ -141,6 +141,15 @@ typed-pagination button:focus-visible {
 ```
 
 Adjust the selectors for a different registered tag or subclass. The component does not consume design tokens itself; token-based styling must be provided by the application's stylesheet.
+
+To avoid showing unprocessed children before the first render, load these separate rules for the registered tag before its markup:
+
+```css
+typed-pagination:not(:defined) { display: none; pointer-events: none; }
+typed-pagination:state(collecting) { display: none; pointer-events: none; }
+```
+
+The second rule hides the host while its children are collected. Keep the rules separate so browsers without `:state()` support still apply the first; such browsers cannot use the collecting rule to prevent a flash after definition. Adjust both selectors for a different tag.
 
 ## Customization by subclassing
 

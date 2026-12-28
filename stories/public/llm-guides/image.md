@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Use this guide to answer questions, use `Image` in an application, or customize it without changing the library. It describes the current `custom-ui` 0.9.20 source implementation; other builds may differ. The consuming project is assumed to have the library's minified build, its type declarations, and this guide. Do not assume features or guarantees not described here exist.
+Use this guide to answer questions, use `Image` in an application, or customize it without changing the library. It describes the current `custom-ui` source implementation; released or installed builds may differ. The consuming project is assumed to have the library's minified build, its type declarations, and this guide. Do not assume features or guarantees not described here exist.
 
 `Image` renders a native `<img>`, supports responsive image attributes and decorative images, and can display text after a load error. This guide uses `<basic-img>` as the custom-element name. Examples are JavaScript; use the declarations supplied with the installed build for TypeScript.
 
@@ -152,6 +152,15 @@ basic-img > [data-role="image-fallback-text"] {
 ```
 
 Choose CSS that fits the application's layout; `height: auto` changes the displayed height while preserving the image's aspect ratio. If a custom tag is registered, update the selectors accordingly. When extending `Image`, register a subclass under a new tag and preserve its required-source validation, image events, accessibility, scoped attributes, and fallback behavior if overriding lifecycle or rendering methods.
+
+To avoid showing unprocessed children before the first render, load these separate rules for the registered tag before its markup:
+
+```css
+basic-img:not(:defined) { display: none; pointer-events: none; }
+basic-img:state(collecting) { display: none; pointer-events: none; }
+```
+
+The second rule hides the host while its children are collected. Keep the rules separate so browsers without `:state()` support still apply the first; such browsers cannot use the collecting rule to prevent a flash after definition. Adjust both selectors for a different tag.
 
 ## Troubleshooting
 

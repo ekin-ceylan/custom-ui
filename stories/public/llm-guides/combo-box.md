@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Use this guide to answer questions, use `ComboBox` in an application, or customize it without changing the library. It describes the current `custom-ui` 0.9.20 source implementation; other builds may differ. Do not assume that features or guarantees not described here exist. The consuming project is assumed to have the library's minified build, its type declarations, and this guide.
+Use this guide to answer questions, use `ComboBox` in an application, or customize it without changing the library. It describes the current `custom-ui` source implementation; released or installed builds may differ. Do not assume that features or guarantees not described here exist. The consuming project is assumed to have the library's minified build, its type declarations, and this guide.
 
 `ComboBox` is a searchable, single-value Web Component. This guide covers the exported `ComboBox` class, conventionally registered as `<combo-box>`. Examples are JavaScript; use the declarations supplied with the installed build when writing TypeScript.
 
@@ -74,6 +74,7 @@ city.options = [
 - An object may provide `value`, `label`, `text`, `innerHTML`, `selected`, `disabled`, `hidden`, `dataset`, and `ariaset`. Display and search text use the first non-empty value among `text`, `label`, `textContent`, and `value`.
 - Empty values (`''`, `null`, or `undefined`) are not rendered as options; zero is retained. Assigning `[]` clears the list and selection.
 - Initial default children can replace an `options` property assigned before connection. Avoid mixing sources when precedence matters.
+- An empty default `<template></template>` explicitly supplies an empty options list, replacing an earlier property assignment.
 - If several options are initially marked selected, the last encountered becomes the component's selection. Do not rely on other initially selected flags being normalized.
 - Replacing `options` can change or clear selection and the reset fallback. A non-empty `value` attribute takes precedence on reset.
 
@@ -103,6 +104,7 @@ For rich elements, `aria-selected="true"` selects an item. The presence of `data
 - Below the threshold, all options are available when `filterRequired` is false; with `filterRequired` true, there are no filtered options and `openList()` will not open.
 - The default threshold is `1`. A zero or non-numeric threshold falls back to `1`; negative values are not clamped.
 - The `no-options` slot replaces the fallback `noOptionsLabel`. The no-results content can exist even when the list is closed.
+- An empty `<template slot="no-options"></template>` suppresses the fallback. Whitespace inside a template is preserved as content.
 - When typing falls below a required threshold, the list closes but the typed filter is retained. Other close-and-validate paths clear the filter.
 
 ## Forms, methods, and timing
@@ -122,7 +124,7 @@ After the component has rendered, use these methods:
 
 The component's `checkValidity()` is different from the native value input's `checkValidity()`, which can dispatch a native `invalid` event. Default validation checks whether the required value is missing. Automatic validation feedback is normally interaction-gated; the native `invalid` event can force it earlier.
 
-Lit updates are asynchronous. After assigning `value`, wait for `updateComplete` before reading the synchronized selection or rendered DOM; an update can schedule another update. The `first-render` event and the first update alone do not guarantee that initial default children have been bound.
+Initial children are collected before the first render, and default-slot options are consumed during the first `willUpdate`. If the document is still parsing, the first update waits until parsing completes. Lit updates are asynchronous: after assigning `value`, wait for `updateComplete` before reading the synchronized selection or rendered DOM; an update can schedule another update. `first-render` does not guarantee that all component initialization has finished.
 
 For example, with the form from **Registration and first use**, wait for initial binding before interacting:
 
@@ -157,7 +159,7 @@ The component emits bubbling, composed, cancelable custom events. Canceling them
 | `close` | Inside `closeList()` after resetting the active index, before close-and-validate clears the filter and validates. It can also occur while already closed. |
 | `validate` | When validation runs; read `event.detail.validationMessage`. |
 | `update` | During a Lit update when a value change is synchronized; it is not restricted to programmatic changes. |
-| `first-render` | During the first update, before all initialization and default-slot binding are necessarily complete. |
+| `first-render` | During the first update, after initial options have been consumed but before all component initialization is necessarily complete. |
 
 Earlier builds named the base `first-render` event `load`; update listeners when upgrading.
 
@@ -259,6 +261,15 @@ combo-box [data-role="container"]:focus-visible { outline: 2px solid #005fcc; }
 ```
 
 The list is positioned by the component and its calculated inline maximum height can be smaller than the CSS maximum. Different custom-element names need matching selectors; styles targeting `combo-box` do not automatically match a subclass registered under another tag.
+
+To avoid showing unprocessed children before the first render, load these separate rules for the registered tag before its markup:
+
+```css
+combo-box:not(:defined) { display: none; pointer-events: none; }
+combo-box:state(collecting) { display: none; pointer-events: none; }
+```
+
+The second rule hides the host while its children are collected. Keep the rules separate so browsers without `:state()` support still apply the first; such browsers cannot use the collecting rule to prevent a flash after definition. Adjust both selectors for a different tag.
 
 ## Localization
 

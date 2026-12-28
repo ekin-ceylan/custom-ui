@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Use this guide to answer questions, use `ModalDialog` in an application, or customize it without changing the library. It describes the current `custom-ui` 0.9.20 source implementation; other builds may differ. Do not assume that features or guarantees not described here exist. The consuming project is assumed to have the library's minified build, its type declarations, and this guide.
+Use this guide to answer questions, use `ModalDialog` in an application, or customize it without changing the library. It describes the current `custom-ui` source implementation; released or installed builds may differ. Do not assume that features or guarantees not described here exist. The consuming project is assumed to have the library's minified build, its type declarations, and this guide.
 
 `ModalDialog` renders a native `<dialog>` and opens it modally. This guide covers the exported `ModalDialog` class, conventionally registered as `<modal-dialog>`. Examples are JavaScript; use the declarations supplied with the installed build when writing TypeScript.
 
@@ -68,7 +68,7 @@ Use the component events to coordinate transitions; do not assume that setting `
 
 ## Content and closing controls
 
-- Initial default children become the dialog body. A default `<template>` can also provide that content. Initial slot collection and binding happen once, after the first `updateComplete`; `first-render` does not guarantee that binding has finished.
+- Initial default children become the dialog body. A default `<template>` can also provide that content. Children are collected once before the first render; the body is rendered before `first-render`. If the document is still parsing, the first update waits until parsing completes.
 - The default header contains a button with `data-role="close"`, `type="button"`, and `aria-label="Close"`. Its label is fixed English, not locale-driven.
 - A click on an element inside the dialog with `data-role="close"`, or a descendant of one, calls `hide()`. The component prevents the click's default action; use `type="button"` for non-submit close buttons.
 - By default `renderFooter()` returns nothing. There is no built-in `footer` slot: adding `slot="footer"` to a child alone will not display it. Add action buttons as default content or use a subclass that renders a named slot.
@@ -80,7 +80,7 @@ The component emits bubbling, composed, cancelable custom events. Canceling them
 
 | Event | When it fires |
 | --- | --- |
-| `first-render` | During the first Lit update, before the component has necessarily finished initializing the native dialog or binding initial content. |
+| `first-render` | During the first Lit update, after the initial body is rendered but before the component has necessarily finished initializing the native dialog. |
 | `show` | After the opening delay, after `data-active` is added. |
 | `hide` | After the closing delay, after scroll restoration and the native dialog's `close()`. |
 
@@ -133,6 +133,15 @@ modal-dialog button:focus-visible {
 
 The component sets `data-active` on the inner dialog after opening and removes it when closing. Applications can use `dialog[open][data-active]` for an opening/closing transition, keeping the component's 300 ms close delay in mind. Respect reduced-motion preferences. A subclass registered under another tag needs matching CSS selectors.
 
+To avoid showing unprocessed children before the first render, load these separate rules for the registered tag before its markup:
+
+```css
+modal-dialog:not(:defined) { display: none; pointer-events: none; }
+modal-dialog:state(collecting) { display: none; pointer-events: none; }
+```
+
+The second rule hides the host while its children are collected. Keep the rules separate so browsers without `:state()` support still apply the first; such browsers cannot use the collecting rule to prevent a flash after definition. Adjust both selectors for a different tag.
+
 ## Customization by subclassing
 
 Extend `ModalDialog` and register the subclass under a new tag. A custom-element constructor cannot be registered under two names. Lit render methods return templates or `nothing`; use the project's resolved `lit` dependency.
@@ -140,8 +149,8 @@ Extend `ModalDialog` and register the subclass under a new tag. A custom-element
 | Hook | Use / constraint |
 | --- | --- |
 | `renderHeader()` | Replace the default close button or add header content. Retain an accessible close control if needed. |
-| `renderBody()` | Replace the body template. Include a default `<slot>` if initial default children should still be projected. |
-| `renderFooter()` | Add footer content or a named `<slot name="footer">`; the default implementation renders nothing. |
+| `renderBody()` | Replace the body template. Use `this.renderSlot()` to render initial default children. |
+| `renderFooter()` | Add footer content or use `this.renderSlot('footer')` for named content; the default implementation renders nothing. |
 
 For example, this subclass adds a Turkish close-button label and a footer slot while preserving the default body:
 
@@ -155,7 +164,7 @@ class SettingsDialog extends ModalDialog {
     }
 
     renderFooter() {
-        return html`<footer><slot name="footer"></slot></footer>`;
+        return html`<footer>${this.renderSlot('footer')}</footer>`;
     }
 }
 
