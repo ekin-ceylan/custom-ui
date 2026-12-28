@@ -6,6 +6,12 @@
     pointer-events: none;
 }
 
+/* Slot hosts until their first render (separate rule: browsers without :state() would drop the whole selector list). */
+:state(collecting) {
+    display: none;
+    pointer-events: none;
+}
+
 * {
     scroll-behavior: smooth;
 }

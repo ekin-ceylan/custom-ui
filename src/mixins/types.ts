@@ -7,39 +7,11 @@ export type Constructor<T> = new (...args: any[]) => T;
 
 export declare class SlotCollector {
     /**
-     * Binds the collected nodes to their respective slot elements.
-     * @param {(HTMLElement|Text)[]} collectedNodes - Collected nodes to bind to slots.
-     * @protected
-     */
-    protected bindSlots(collectedNodes: (HTMLElement | Text)[]): void;
-
-    /**
-     * A hook that is called after slots have been bound.
-     * Components can perform post-processing here (e.g., derive state from slot content).
-     *
-     * **Important:** If you modify reactive properties, you must call `requestUpdate()`
-     * if Lit's reactivity doesn't automatically trigger it (e.g., direct assignments).
-     * @param {boolean} hasProjectedContent Indicates if there is projected content in the slots.
-     * @protected
-     */
-    protected afterSlotsBinded(hasProjectedContent: boolean): void;
-
-    /**
-     * A hook that validates nodes for slot binding.
-     * Returns true if the node is valid and should be included in the slot, false otherwise.
-     * @param {HTMLElement|Text} node The node to validate.
-     * @param {string} slotName The name of the slot the node is intended for.
-     * @protected
-     */
-    protected validateNode(node: HTMLElement | Text, slotName: string): boolean;
-}
-
-export declare class SlotCollector2 {
-    /**
-     * Renders the content collected for a slot, or the fallback when there is none.
+     * Renders the content collected for a slot, or the fallback when the slot was not provided.
+     * A slot provided empty on purpose (an empty `<template>`) renders nothing.
      * Use it in `render()` where a `<slot>` would be placed. A slot's nodes can be rendered in one place at a time.
      * @param name Slot name (`slot="..."` attribute of the children). Defaults to `'default'`.
-     * @param fallback Any Lit renderable shown when the slot has no content. Defaults to `nothing`.
+     * @param fallback Any Lit renderable shown when the slot was not provided. Defaults to `nothing`.
      * @protected
      */
     protected renderSlot(name?: string, fallback?: unknown): unknown;
@@ -53,7 +25,7 @@ export declare class SlotCollector2 {
     protected slotted(name?: string): (HTMLElement | Text)[];
 
     /**
-     * Whether any content was collected for a slot.
+     * Whether a slot was provided, including a slot provided empty on purpose (an empty `<template>`).
      * @param name Slot name. Defaults to `'default'`.
      * @protected
      */

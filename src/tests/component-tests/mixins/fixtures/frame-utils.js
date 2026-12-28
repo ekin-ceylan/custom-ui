@@ -44,9 +44,13 @@ export function injectNotDefinedStyle() {
     return style;
 }
 
+/** Hiding rules shipped in the library CSS (src/styles/input.css). */
+const LIBRARY_HIDING_STYLE = '*:not(:defined) { display: none; } :state(collecting) { display: none; }';
+
 /**
  * Opens an iframe whose document stays in the parsing state (`readyState === 'loading'`)
  * and defines `sc-parse-box` in it, so markup written afterwards is parsed with the element already defined.
+ * The library's hiding rules are loaded in the frame.
  */
 export async function openParsingFrame() {
     const iframe = document.createElement('iframe');
@@ -55,7 +59,7 @@ export async function openParsingFrame() {
     const win = iframe.contentWindow;
     const doc = iframe.contentDocument;
     doc.open();
-    doc.write('<!doctype html><html><head></head><body>');
+    doc.write(`<!doctype html><html><head><style>${LIBRARY_HIDING_STYLE}</style></head><body>`);
 
     const fixtureUrl = new URL('./parse-box.js', import.meta.url).href;
     await win.eval(`import(${JSON.stringify(fixtureUrl)})`);

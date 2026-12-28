@@ -1,4 +1,6 @@
+import { nothing } from 'lit';
 import { nodeToString } from '../modules/utilities.js';
+import { LIBRARY_NAME } from '../modules/constants.js';
 
 /**
  * @typedef {import('lit').LitElement} LitElement
@@ -14,12 +16,24 @@ import { nodeToString } from '../modules/utilities.js';
  */
 
 /**
- * Slot collector mixin that provides functionality to collect and manage slotted content in a web component. It collects child nodes, validates them, and binds them to their respective slots in the component's template.
- * - Collects child nodes right before the first render and binds them to slots defined in the template like `<slot name="...">`. Binding is complete when `updateComplete` resolves.
- * - If the document is still being parsed (e.g. the library is loaded with a classic script in `<head>`), the first render waits for `DOMContentLoaded` so children parsed after the host are collected too; they stay hidden meanwhile.
- * - Provides a `validateNode` method that can be overridden to filter out nodes that should not be included in the slots.
- * - After binding slots, it calls `afterSlotsBinded()` which can be used for any post-processing.
- * - **Constraint:** Can only be applied to classes extending `LitElement` (ensures LitElement APIs like `updateComplete` / `requestUpdate` exist).
+ * Slot collector mixin that lets Lit render slotted content instead of replacing `<slot>` placeholders.
+ * - Collects the host's children right before the first render. If the document is still being parsed
+ *   (e.g. the library is loaded with a classic script in `<head>`), the first render waits for `DOMContentLoaded`
+ *   so children parsed after the host are collected too. Children are not modified meanwhile (native `innerHTML` /
+ *   `textContent` stay accurate); the host carries the `collecting` custom state until its first render,
+ *   so the library CSS (`:state(collecting)`) hides it.
+ * - Classifies collected nodes by their `slot` attribute (default: `'default'`), expands `<template>` content as is
+ *   (an empty `<template>` provides a slot with no content, which suppresses the fallback)
+ *   and assigns `prop="..."` nodes to properties. The result is kept on the host, so it is available before the first render.
+ * - Templates render a slot with `${this.renderSlot(name, fallback)}`; Lit owns the inserted nodes, so bindings next to it,
+ *   conditional slots and re-renders work. Components that consume slot content as data read it with `slotted(name)`.
+ * - **Constraint:** Can only be applied to classes extending `LitElement`.
+ *
+ * @example
+ * render() {
+ *     return html`<div class="body">${this.prefix}${this.renderSlot('default', 'Empty')}</div>
+ *         ${this.hasSlotted('footer') ? html`<footer>${this.renderSlot('footer')}</footer>` : nothing}`;
+ * }
  *
  * @template {Constructor<LitElement>} TBase
  * @param {TBase} Base - The base class to extend
@@ -28,62 +42,74 @@ import { nodeToString } from '../modules/utilities.js';
  */
 export default function SlotCollectorMixin(Base) {
     const Mixed = class SlotCollector extends Base {
-        /** @type {(HTMLElement|Text)[]} */
-        #slotNodes = [];
-        #isBound = false;
-        #isCollected = false;
+        /** @type {Map<string, (HTMLElement|Text)[]>} */
+        #slots = new Map();
+
+        /** Children collected so far, in document order, waiting to be classified. @type {(HTMLElement|Text)[]} */
+        #pendingNodes = [];
 
         /** @type {Set<Node>} */
-        #collectedNodes = new Set();
+        #pendingSet = new Set();
 
-        /** @type {Set<Element>} */
-        #hiddenByCollector = new Set();
+        #isCollected = false;
+
+        /** Watches the host's direct children after the first render to report changes made from outside. @type {MutationObserver | null} */
+        #externalChangeObserver = null;
+
+        #hasReportedExternalChange = false;
+
+        /** Custom states of the host; `null` when the browser does not support them. @type {CustomStateSet | null} */
+        #states = null;
 
         constructor(...args) {
             super(...args);
-            SLOT_HOST_TAGS.add(this.localName);
-        }
-
-        get textContent() {
-            if (this.#isBound || this.#slotNodes.length === 0) {
-                return super.textContent;
+            // Set in the constructor so the host is never `:defined` without the state (no flash between the two CSS rules).
+            try {
+                this.#states = this.attachInternals().states;
+                this.#states.add(COLLECTING_STATE);
+            } catch {
+                this.#states = null;
             }
-
-            return this.#slotNodes.map(node => node.textContent ?? '').join('');
-        }
-
-        set textContent(value) {
-            super.textContent = value;
-        }
-
-        get innerHTML() {
-            if (this.#isBound || this.#slotNodes.length === 0) {
-                return super.innerHTML;
-            }
-
-            const container = document.createElement('div');
-
-            for (const node of this.#slotNodes) {
-                const clone = node.cloneNode(true);
-
-                if (clone instanceof Element && this.#hiddenByCollector.has(/** @type {Element} */ (node))) {
-                    clone.removeAttribute(HIDDEN_ATTR);
-                }
-
-                container.appendChild(clone);
-            }
-
-            return container.innerHTML;
-        }
-
-        set innerHTML(value) {
-            super.innerHTML = value;
         }
 
         /**
-         * Runs the first update only after the host's children are complete: collects them, renders, then binds slots.
-         * While the document is still being parsed, children of an already-defined host arrive after it is connected,
-         * so the first update waits for DOMContentLoaded. Later updates run as usual.
+         * Renders the content collected for a slot, or the fallback when the slot was not provided.
+         * A slot provided empty on purpose (an empty `<template>`) renders nothing.
+         * Use it in `render()` where a `<slot>` would be placed. A slot's nodes can be rendered in one place at a time.
+         * @param {string} [name='default'] - Slot name (`slot="..."` attribute of the children).
+         * @param {unknown} [fallback=nothing] - Any Lit renderable shown when the slot was not provided.
+         * @returns {unknown}
+         * @protected
+         */
+        renderSlot(name = DEFAULT_SLOT, fallback = nothing) {
+            const nodes = this.#slots.get(name);
+            return nodes ?? fallback;
+        }
+
+        /**
+         * Returns the nodes collected for a slot, e.g. to consume them as data instead of rendering them.
+         * Available before the first render (from `willUpdate` on).
+         * @param {string} [name='default'] - Slot name.
+         * @returns {(HTMLElement|Text)[]}
+         * @protected
+         */
+        slotted(name = DEFAULT_SLOT) {
+            return [...(this.#slots.get(name) ?? [])];
+        }
+
+        /**
+         * Whether a slot was provided, including a slot provided empty on purpose (an empty `<template>`).
+         * @param {string} [name='default'] - Slot name.
+         * @returns {boolean}
+         * @protected
+         */
+        hasSlotted(name = DEFAULT_SLOT) {
+            return this.#slots.has(name);
+        }
+
+        /**
+         * Runs the first update only after the host's children are complete: collects and classifies them, then renders.
+         * Later updates run as usual.
          * @override @protected
          */
         scheduleUpdate() {
@@ -95,88 +121,125 @@ export default function SlotCollectorMixin(Base) {
                 return this.#collectAfterParsing();
             }
 
-            return this.#collectRenderAndBind();
+            return this.#collectAndUpdate();
         }
 
         /**
-         * Binds the collected nodes to their respective slot elements.
-         * Removes placeholder slots and replaces them with the collected nodes. If a slot has no collected nodes, it will render its fallback content.
-         * @param {(HTMLElement|Text)[]} collectedNodes - Collected nodes to bind to slots.
-         * @protected
+         * Separates the host's own render mutations from external ones: records queued before the update came from outside,
+         * records produced by the update cycle (including subclass `updated` hooks) are discarded.
+         * @override @protected
          */
-        bindSlots(collectedNodes = []) {
-            /** @type {Map<string, (Element|Text)[]>} */
-            const bySlot = new Map();
+        performUpdate() {
+            this.#reportExternalChanges(this.#externalChangeObserver?.takeRecords() ?? []);
+            super.performUpdate();
 
-            // validate nodes and group by slot name
-            for (const node of collectedNodes) {
-                const isElement = node instanceof Element;
-                let nodeSlotName = 'default';
-
-                if (isElement) {
-                    if (this.#setIfProps(node)) continue;
-
-                    nodeSlotName = node.getAttribute(SLOT_ATTR) || 'default';
-                    node.removeAttribute(SLOT_ATTR);
-                }
-
-                // bu ikli if yer değiştirmeli mi?
-                if (node instanceof HTMLTemplateElement) {
-                    const nodes = this.#validateAndGetTemplateContent(node, nodeSlotName);
-                    this.#pushToMapArray(bySlot, nodeSlotName, ...nodes);
-                    continue;
-                }
-
-                if (!this.validateNode(node, nodeSlotName)) {
-                    continue;
-                }
-
-                this.#pushToMapArray(bySlot, nodeSlotName, node);
+            if (this.hasUpdated) {
+                this.#states?.delete(COLLECTING_STATE);
             }
 
-            const slotElements = Array.from(this.querySelectorAll(getOwnSlotSelector()));
+            if (this.#externalChangeObserver) {
+                this.#externalChangeObserver.takeRecords();
+            } else if (this.hasUpdated) {
+                this.#externalChangeObserver = new MutationObserver(records => this.#reportExternalChanges(records));
+                this.#externalChangeObserver.observe(this, { childList: true });
+            }
+        }
 
-            // Replace placeholder slots with collected nodes
-            for (const slotEl of slotElements) {
-                const slotName = slotEl.getAttribute('name') || 'default';
-                const nodes = bySlot.get(slotName);
+        /**
+         * Reports once when the host's direct children are changed from outside after slot collection (e.g. an unwrapped
+         * dynamic binding of a parent Lit template). Such changes are not reflected in the slots and can break the host's rendered parts.
+         * @param {MutationRecord[]} records
+         */
+        #reportExternalChanges(records) {
+            if (this.#hasReportedExternalChange) return;
 
-                if (nodes?.length) {
-                    const fragment = document.createDocumentFragment();
-                    fragment.append(...nodes);
-                    slotEl.replaceWith(fragment);
-                    bySlot.delete(slotName); // Aynı isimli ikinci bir <slot> varsa (nadir) sil
+            const hasVisibleChange = records.some(record => [...record.addedNodes, ...record.removedNodes].some(isVisibleNode));
+            if (!hasVisibleChange) return;
+
+            this.#hasReportedExternalChange = true;
+            console.error(
+                `[${LIBRARY_NAME}] External slot change: <${this.localName}> content changed after slot collection and is not rendered. ` +
+                    'Wrap dynamic content passed into slot hosts in an element.'
+            );
+        }
+
+        /** Collects and classifies children synchronously (keeping parent/child update order intact), then renders. */
+        #collectAndUpdate() {
+            this.#collectChildren();
+            this.#classify();
+            this.#isCollected = true;
+
+            return super.scheduleUpdate();
+        }
+
+        /** Collects children arriving during parsing (left in place, untouched), then classifies once the document is parsed. */
+        async #collectAfterParsing() {
+            const doc = this.ownerDocument;
+            const observer = new MutationObserver(() => this.#collectChildren());
+            observer.observe(this, { childList: true });
+            this.#collectChildren();
+
+            await new Promise(resolve => doc.addEventListener('DOMContentLoaded', resolve, { once: true }));
+            observer.disconnect();
+
+            return this.#collectAndUpdate();
+        }
+
+        /**
+         * Records not-yet-collected element and text children in document order. The nodes are not modified or moved
+         * until classification, so reading the host or an ancestor (`innerHTML`, `textContent`) returns the source content.
+         * Comment nodes are left untouched.
+         */
+        #collectChildren() {
+            for (const node of Array.from(this.childNodes)) {
+                if (this.#pendingSet.has(node)) continue;
+                if (node.nodeType !== Node.TEXT_NODE && !(node instanceof Element)) continue;
+
+                this.#pendingSet.add(node);
+                this.#pendingNodes.push(/** @type {HTMLElement|Text} */ (node));
+            }
+        }
+
+        /**
+         * Detaches collected nodes and groups them by slot name; `prop` nodes are assigned to properties.
+         * Nodes removed from the host since they were recorded are skipped.
+         */
+        #classify() {
+            for (const node of this.#pendingNodes) {
+                if (node.parentNode !== this) continue;
+
+                node.remove();
+
+                if (node.nodeType === Node.TEXT_NODE) {
+                    if (node.textContent.trim()) this.#addToSlot(DEFAULT_SLOT, node);
+                    continue;
+                }
+
+                const element = /** @type {HTMLElement} */ (node);
+
+                if (this.#assignProp(element)) continue;
+
+                const slotName = element.getAttribute(SLOT_ATTR) || DEFAULT_SLOT;
+                element.removeAttribute(SLOT_ATTR);
+
+                if (element instanceof HTMLTemplateElement) {
+                    this.#addToSlot(slotName, ...getTemplateNodes(element));
                 } else {
-                    slotEl.replaceWith(...slotEl.childNodes); // Fallback içerik
+                    this.#addToSlot(slotName, element);
                 }
             }
+
+            this.#pendingNodes = [];
+            this.#pendingSet.clear();
         }
 
         /**
-         * Validates nodes for slot binding.
-         * @param {HTMLElement|Text} node
-         * @param {String} slotName
-         * @returns {Boolean}
-         * @protected
+         * Assigns an element with a `prop` attribute to the matching property.
+         * String properties receive serialized markup; others receive the element (or template content nodes).
+         * @param {HTMLElement} node
+         * @returns {boolean} Whether the node was a `prop` node (consumed even if the property does not exist).
          */
-        validateNode(node, slotName) {
-            return true;
-        }
-
-        /**
-         * Called after slots have been bound.
-         * @protected
-         */
-        afterSlotsBinded(hasProjectedContent) {
-            // Hook for child classes.
-        }
-
-        /**
-         *
-         * @param {HTMLTemplateElement | HTMLElement} node
-         * @returns {boolean}
-         */
-        #setIfProps(node) {
+        #assignProp(node) {
             const propName = node.getAttribute(PROP_ATTR);
             if (propName === null) return false;
 
@@ -200,148 +263,37 @@ export default function SlotCollectorMixin(Base) {
         }
 
         /**
-         * @param {Map<string, (Element|Text)[]>} map
-         * @param {string} key
-         * @param {...(Element|Text)} value
+         * @param {string} name
+         * @param {...(HTMLElement|Text)} nodes
          */
-        #pushToMapArray(map, key, ...value) {
-            if (!map.has(key)) map.set(key, []);
-            map.get(key).push(...value);
-        }
-
-        /**
-         * Validates the content of a template element and returns an array of valid nodes for slot binding.
-         * @param {HTMLTemplateElement} template - The template element to validate.
-         * @param {string} slotName - The name of the slot for which the template content is being validated.
-         * @returns {(HTMLElement|Text)[]}
-         */
-        #validateAndGetTemplateContent(template, slotName) {
-            const childNodes = template.content?.childNodes;
-            /** @type {(HTMLElement|Text)[]} */
-            const nodes = [];
-
-            for (const node of childNodes) {
-                if (this.#validateTemplateNode(node, slotName)) {
-                    nodes.push(/** @type {HTMLElement|Text} */ (node));
-                }
-            }
-
-            return nodes;
-        }
-
-        /**
-         * Validates a single node from a template's content for slot binding.
-         * @param {ChildNode} node - The node to validate.
-         * @param {string} slotName - The name of the slot for which the node is being validated.
-         * @returns {boolean}
-         */
-        #validateTemplateNode(node, slotName) {
-            if (node.nodeType != Node.TEXT_NODE && node.nodeType != Node.ELEMENT_NODE) {
-                return false;
-            }
-
-            return this.validateNode(/** @type {HTMLElement|Text} */ (node), slotName);
-        }
-
-        /**
-         * Collects children (synchronously, so parent/child update order stays intact), renders and binds slots.
-         */
-        #collectRenderAndBind() {
-            this.#collectChildren();
-            this.#slotNodes = this.#slotNodes.filter(node => node.nodeType === Node.ELEMENT_NODE || node.textContent.trim());
-            this.#isCollected = true;
-
-            const result = super.scheduleUpdate();
-
-            if (result && typeof result.then === 'function') {
-                return result.then(() => this.#bind());
-            }
-
-            this.#bind();
-        }
-
-        /** Keeps children arriving during parsing hidden, then collects once the document is parsed. */
-        async #collectAfterParsing() {
-            const doc = this.ownerDocument;
-            const observer = new MutationObserver(() => this.#collectChildren());
-            observer.observe(this, { childList: true });
-            this.#collectChildren();
-
-            await new Promise(resolve => doc.addEventListener('DOMContentLoaded', resolve, { once: true }));
-            observer.disconnect();
-
-            return this.#collectRenderAndBind();
-        }
-
-        /**
-         * Collects not-yet-collected children in document order.
-         * Text nodes are detached right away; elements stay in place but hidden, so parent components can still read them until binding.
-         * Comment nodes are left untouched so markers of a parent Lit template are not disturbed.
-         */
-        #collectChildren() {
-            for (const node of Array.from(this.childNodes)) {
-                if (this.#collectedNodes.has(node)) continue;
-
-                if (node.nodeType === Node.TEXT_NODE) {
-                    node.remove();
-                } else if (node instanceof Element) {
-                    if (!node.hasAttribute(HIDDEN_ATTR)) {
-                        node.setAttribute(HIDDEN_ATTR, '');
-                        this.#hiddenByCollector.add(node);
-                    }
-                } else {
-                    continue;
-                }
-
-                this.#collectedNodes.add(node);
-                this.#slotNodes.push(/** @type {HTMLElement|Text} */ (node));
-            }
-        }
-
-        #bind() {
-            for (const node of this.#slotNodes) {
-                if (node instanceof Element) node.remove();
-            }
-
-            this.#hiddenByCollector.forEach(node => node.removeAttribute(HIDDEN_ATTR));
-            this.#hiddenByCollector.clear();
-            this.#collectedNodes.clear();
-
-            this.bindSlots(this.#slotNodes);
-            this.#isBound = true;
-            this.afterSlotsBinded(this.#slotNodes.length > 0);
+        #addToSlot(name, ...nodes) {
+            if (!this.#slots.has(name)) this.#slots.set(name, []);
+            this.#slots.get(name).push(...nodes);
         }
     };
 
     return /** @type {Constructor<SlotCollector> & TBase} */ (/** @type {unknown} */ (Mixed));
 }
 
-const SLOT_TAG_NAME = 'slot';
-const SLOT_ATTR = 'slot';
-const PROP_ATTR = 'prop';
-const HIDDEN_ATTR = 'hidden';
-
 /**
- * Tag names of every SlotCollector host instantiated so far.
- * Used to exclude <slot> placeholders that belong to nested slot hosts.
- * @type {Set<string>}
+ * Whether a node is visible content (an element or non-whitespace text), as opposed to comments such as Lit markers.
+ * @param {Node} node
+ * @returns {boolean}
  */
-const SLOT_HOST_TAGS = new Set();
-
-/**
- * Builds a selector that matches only the host's own <slot> placeholders,
- * skipping slots rendered inside nested slot hosts or not-yet-defined custom elements.
- * `:scope` limits the ancestor check to descendants of the host.
- * @returns {string}
- */
-function getOwnSlotSelector() {
-    const foreignHosts = [...Array.from(SLOT_HOST_TAGS, tag => CSS.escape(tag)), ':not(:defined)'].join(', ');
-    return `:scope ${SLOT_TAG_NAME}:not(:scope :is(${foreignHosts}) ${SLOT_TAG_NAME})`;
+function isVisibleNode(node) {
+    return node.nodeType === Node.ELEMENT_NODE || (node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== '');
 }
 
-// template testleri
-// new testleri
-// DOM üzerinde başlama testleri
-// validateNode override testleri
-// lit component ile entegrasyon testleri
-// dinamik slot testleri
+/**
+ * Returns the element and text nodes of a template's content (comments are dropped).
+ * @param {HTMLTemplateElement} template
+ * @returns {(HTMLElement|Text)[]}
+ */
+function getTemplateNodes(template) {
+    return /** @type {(HTMLElement|Text)[]} */ (Array.from(template.content.childNodes).filter(node => node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE));
+}
+
+const DEFAULT_SLOT = 'default';
+const SLOT_ATTR = 'slot';
+const PROP_ATTR = 'prop';
+const COLLECTING_STATE = 'collecting';

@@ -13,6 +13,7 @@ import {
     ForwardingHost,
     DynamicForwardingHost,
     PropHost,
+    WillUpdateProbeHost,
 } from './fixtures/slot-hosts.js';
 import { waitForBinding, nextFrame, waitFrames, sampleFrames, injectNotDefinedStyle, openParsingFrame } from './fixtures/frame-utils.js';
 import { LIBRARY_NAME } from '../../../modules/constants.js';
@@ -30,6 +31,11 @@ function createSpan(role, text = role) {
     span.dataset.role = role;
     span.textContent = text;
     return span;
+}
+
+/** Removes comment markup (e.g. Lit markers) from serialized HTML. */
+function withoutComments(markup) {
+    return markup.replace(/<!--[\s\S]*?-->/g, '');
 }
 
 /** Spies on console.error and returns only the external slot change errors of the slot collector. */
@@ -160,7 +166,7 @@ describe('SlotCollectorMixin - Collection Timing / Lifecycle', () => {
         expect(host.querySelectorAll('slot')).toHaveLength(0);
     });
 
-    // Superseded by SC-114: with SlotCollectorMixin2 slotted content is already in place when 'first-render' fires.
+    // Superseded by SC-114: with SlotCollectorMixin slotted content is already in place when 'first-render' fires.
     // it("SC-110 'first-render' fires before slots are bound", async () => {
     //     const host = document.createElement('sc-life-box');
     //     host.append(createSpan('content'));
@@ -250,6 +256,555 @@ describe('SlotCollectorMixin - Collection Timing / Lifecycle', () => {
         } finally {
             errors.restore();
         }
+    });
+});
+
+/**
+ * Starts parsing `<sc-parse-box>` in a still-loading document and writes `children` into it, without closing the host.
+ * @param {string} children
+ */
+async function parseChildren(children) {
+    const { win, doc } = await openParsingFrame();
+
+    doc.write('<sc-parse-box id="host">');
+    const host = doc.getElementById('host');
+    await nextFrame(win);
+    doc.write(children);
+    await nextFrame(win);
+
+    return {
+        host,
+        doc,
+        async finish() {
+            doc.write('</sc-parse-box></body></html>');
+            doc.close();
+            await waitFrames(2, win);
+        },
+    };
+}
+
+describe('SlotCollectorMixin - Collection / Classification', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    /**
+     * Creates a probe host with the given markup and connects it.
+     * @param {string} markup
+     */
+    async function connectProbe(markup) {
+        /** @type {WillUpdateProbeHost} */
+        const host = document.createElement('sc-will-update-probe');
+        host.innerHTML = markup;
+        const initialChildNodes = [...host.childNodes];
+        document.body.append(host);
+        await waitForBinding();
+        return { host, initialChildNodes };
+    }
+
+    it('SC-201 while the document is parsing, children stay in place untouched and the host is hidden by the collecting state', async () => {
+        const { host, doc, finish } = await parseChildren('<span data-role="content">content</span>');
+        const content = doc.querySelector('[data-role="content"]');
+
+        expect(content.parentNode).toBe(host);
+        expect(content.hasAttribute('hidden')).toBe(false);
+        expect(host.matches(':state(collecting)')).toBe(true);
+        expect(host.checkVisibility()).toBe(false);
+        expect(content.checkVisibility()).toBe(false);
+
+        await finish();
+
+        expect(getPart(host, 'box-body').contains(content)).toBe(true);
+        expect(content.checkVisibility()).toBe(true);
+    });
+
+    it('SC-202 text nodes stay in the host while the document is parsing and are moved into the slot on classification', async () => {
+        const { host, finish } = await parseChildren('text<span data-role="content">content</span>');
+        const [text] = Array.from(host.childNodes).filter(node => node.nodeType === Node.TEXT_NODE);
+
+        expect(text?.textContent).toBe('text');
+
+        await finish();
+
+        expect(getPart(host, 'box-body').contains(text)).toBe(true);
+        expect(getPart(host, 'box-body').textContent).toBe('textcontent');
+    });
+
+    it('SC-203 whitespace-only text nodes are removed from the DOM and are not part of slotted()', async () => {
+        const { host, initialChildNodes } = await connectProbe('\n    <span data-role="content">content</span>\n    ');
+        const whitespaceNodes = initialChildNodes.filter(node => node.nodeType === Node.TEXT_NODE);
+
+        expect(whitespaceNodes).toHaveLength(2);
+        expect(whitespaceNodes.every(node => node.parentNode === null)).toBe(true);
+        expect(host.firstWillUpdate.slotted).toEqual([getBodyChild(host, 'content')]);
+    });
+
+    it('SC-204 non-whitespace text nodes keep their position relative to elements in the default slot', async () => {
+        const { host, initialChildNodes } = await connectProbe('before<span data-role="content">middle</span>after');
+
+        expect(host.firstWillUpdate.slotted).toEqual(initialChildNodes);
+        expect(Array.from(getPart(host, 'box-body').childNodes).filter(node => node.nodeType !== Node.COMMENT_NODE)).toEqual(initialChildNodes);
+        expect(getPart(host, 'box-body').textContent).toBe('beforemiddleafter');
+    });
+
+    it('SC-205 comment nodes are not collected and remain in the host light DOM', async () => {
+        const { host, initialChildNodes } = await connectProbe('<!-- note --><span data-role="content">content</span>');
+        const [comment] = initialChildNodes;
+
+        expect(comment.nodeType).toBe(Node.COMMENT_NODE);
+        expect(comment.parentNode).toBe(host);
+        expect(host.firstWillUpdate.slotted).not.toContain(comment);
+        expect(getPart(host, 'box-body').contains(comment)).toBe(false);
+    });
+
+    it('SC-206 the collecting state is set from construction and removed after the first render', async () => {
+        const host = document.createElement('sc-will-update-probe');
+        host.append(createSpan('content'));
+
+        expect(host.matches(':state(collecting)')).toBe(true);
+
+        document.body.append(host);
+        await waitForBinding();
+
+        expect(host.matches(':state(collecting)')).toBe(false);
+
+        const { host: parsedHost, finish } = await parseChildren('<span data-role="content">content</span>');
+        expect(parsedHost.matches(':state(collecting)')).toBe(true);
+
+        await finish();
+
+        expect(parsedHost.matches(':state(collecting)')).toBe(false);
+        expect(parsedHost.checkVisibility()).toBe(true);
+    });
+
+    it('SC-207 element hidden by the user (hidden attribute) stays invisible after classification', async () => {
+        const { host, doc, finish } = await parseChildren('<span data-role="hidden" hidden>hidden</span><span data-role="content">content</span>');
+        await finish();
+
+        const userHidden = doc.querySelector('[data-role="hidden"]');
+        expect(getPart(host, 'box-body').contains(userHidden)).toBe(true);
+        expect(userHidden.hasAttribute('hidden')).toBe(true);
+        expect(userHidden.checkVisibility()).toBe(false);
+        expect(doc.querySelector('[data-role="content"]').checkVisibility()).toBe(true);
+
+        const { host: connectedHost } = await connectProbe('<span data-role="hidden" hidden>hidden</span>');
+        const connectedHidden = getBodyChild(connectedHost, 'hidden');
+        expect(connectedHidden.hasAttribute('hidden')).toBe(true);
+        expect(connectedHidden.checkVisibility()).toBe(false);
+    });
+
+    it('SC-208 collected elements are no longer children of the host in the first willUpdate', async () => {
+        const { host, initialChildNodes } = await connectProbe('<!-- note --><span data-role="content">content</span><span slot="footer">footer</span>');
+        const [comment, content, footer] = initialChildNodes;
+
+        expect(host.firstWillUpdate.childNodes).toEqual([comment]);
+        expect(host.firstWillUpdate.slotted).toEqual([content]);
+        expect(footer.parentNode).toBeNull();
+    });
+});
+
+describe('SlotCollectorMixin - textContent / innerHTML', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    /**
+     * Writes `markup` into a still-loading document and waits until its hosts have collected their children.
+     * @param {string} markup
+     */
+    async function parseMarkup(markup) {
+        const { win, doc } = await openParsingFrame();
+
+        doc.write(markup);
+        await waitFrames(2, win);
+
+        return {
+            doc,
+            async finish() {
+                doc.write('</body></html>');
+                doc.close();
+                await waitFrames(2, win);
+            },
+        };
+    }
+
+    it('SC-301 textContent while the document is parsing returns the source text (text nodes are not detached)', async () => {
+        const { host, finish } = await parseChildren('before<span data-role="content">middle</span>after');
+
+        expect(host.textContent).toBe('beforemiddleafter');
+
+        await finish();
+    });
+
+    it('SC-302 innerHTML while the document is parsing returns the source markup unchanged (including a user-authored hidden attribute)', async () => {
+        const { host, finish } = await parseChildren('before<span data-role="content" class="a">middle</span><span hidden>hidden</span>after');
+
+        expect(host.innerHTML).toBe('before<span data-role="content" class="a">middle</span><span hidden="">hidden</span>after');
+
+        await finish();
+    });
+
+    it("SC-303 an ancestor's innerHTML while the document is parsing serializes a nested host's source markup", async () => {
+        const { doc, finish } = await parseMarkup('<div id="wrapper"><sc-parse-box>before<b>bold</b></sc-parse-box></div>');
+
+        expect(doc.getElementById('wrapper').innerHTML).toBe('<sc-parse-box>before<b>bold</b></sc-parse-box>');
+
+        await finish();
+    });
+
+    it("SC-304 a component that reads a nested host's markup while the document is parsing and re-renders it shows the content", async () => {
+        const { doc, finish } = await parseMarkup(
+            '<sc-html-reader id="through-item"><sc-item><sc-parse-box>before<b>bold</b></sc-parse-box></sc-item></sc-html-reader>' +
+                '<sc-html-reader id="direct"><sc-parse-box>before<b>bold</b></sc-parse-box></sc-html-reader>'
+        );
+        await finish();
+
+        expect(doc.getElementById('through-item').readHtml).toBe('<sc-parse-box>before<b>bold</b></sc-parse-box>');
+
+        for (const id of ['through-item', 'direct']) {
+            const copy = doc.getElementById(id).querySelector('[data-role="copy"]');
+            const bold = copy.querySelector('b');
+
+            expect(bold.hasAttribute('hidden')).toBe(false);
+            expect(bold.checkVisibility()).toBe(true);
+            expect(copy.textContent).toBe('beforebold');
+        }
+    });
+
+    it('SC-305 textContent and innerHTML of a host whose children are not collected yet (not connected) return its children', () => {
+        const host = document.createElement('sc-will-update-probe');
+        host.innerHTML = 'text<span data-role="content">content</span>';
+
+        expect(host.textContent).toBe('textcontent');
+        expect(host.innerHTML).toBe('text<span data-role="content">content</span>');
+    });
+
+    it('SC-306 textContent after classification returns the rendered textContent', async () => {
+        const { host, finish } = await parseChildren('before<span data-role="content">middle</span>after');
+        await finish();
+
+        expect(host.textContent).toBe('beforemiddleafter');
+        expect(getPart(host, 'box-body').textContent).toBe('beforemiddleafter');
+    });
+
+    it('SC-307 innerHTML after classification returns the rendered innerHTML', async () => {
+        const { host, finish } = await parseChildren('<span data-role="content">content</span>');
+        await finish();
+
+        expect(withoutComments(host.innerHTML)).toBe('<div data-role="box-body"><span data-role="content">content</span></div>');
+    });
+
+    it('SC-308 text assigned with textContent before connecting is collected into the default slot', async () => {
+        const host = document.createElement('sc-will-update-probe');
+        host.textContent = 'assigned text';
+
+        expect(host.childNodes).toHaveLength(1);
+
+        document.body.append(host);
+        await waitForBinding();
+
+        expect(host.firstWillUpdate.slotted.map(node => node.textContent)).toEqual(['assigned text']);
+        expect(getPart(host, 'box-body').textContent).toBe('assigned text');
+    });
+
+    it('SC-309 markup assigned with innerHTML before connecting is collected into its slots', async () => {
+        const host = document.createElement('sc-will-update-probe');
+        host.innerHTML = '<span data-role="content">content</span>';
+
+        expect(host.firstElementChild?.getAttribute('data-role')).toBe('content');
+
+        document.body.append(host);
+        await waitForBinding();
+
+        expect(getBodyChild(host, 'content')?.textContent).toBe('content');
+    });
+
+    it('SC-310 the same host returns the source content while the document is parsing and the rendered content after classification', async () => {
+        const { host, finish } = await parseChildren('before<span>middle</span>after');
+
+        expect(host.textContent).toBe('beforemiddleafter');
+        expect(host.innerHTML).toBe('before<span>middle</span>after');
+
+        await finish();
+
+        expect(host.textContent).toBe('beforemiddleafter');
+        expect(withoutComments(host.innerHTML)).toBe('<div data-role="box-body">before<span>middle</span>after</div>');
+    });
+
+    it('SC-311 a host whose template has its own text returns the source content before connecting and the rendered content after it', async () => {
+        const host = document.createElement('sc-labelled-host');
+        host.innerHTML = '<b>content</b>';
+
+        expect(host.textContent).toBe('content');
+        expect(host.innerHTML).toBe('<b>content</b>');
+
+        document.body.append(host);
+        await waitForBinding();
+
+        expect(host.textContent).toBe('Label: content');
+        expect(withoutComments(host.innerHTML)).toBe('<div>Label: <b>content</b></div>');
+    });
+
+    it('SC-312 a host without content returns an empty textContent before connecting and the rendered fallback after it', async () => {
+        const host = document.createElement('sc-labelled-host');
+
+        expect(host.textContent).toBe('');
+
+        document.body.append(host);
+        await waitForBinding();
+
+        expect(host.textContent).toBe('Label: empty');
+    });
+
+    it('SC-313 children removed from the host while the document is parsing are not slotted', async () => {
+        const { host, doc, finish } = await parseChildren('<span data-role="removed">removed</span>text<span data-role="content">content</span>');
+        const text = Array.from(host.childNodes).find(node => node.nodeType === Node.TEXT_NODE);
+
+        doc.querySelector('[data-role="removed"]').remove();
+        text.remove();
+
+        await finish();
+
+        expect(getPart(host, 'box-body').textContent).toBe('content');
+        expect(doc.querySelector('[data-role="removed"]')).toBeNull();
+    });
+});
+
+describe('SlotCollectorMixin - Default / Named Slot Binding', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    /**
+     * Renders `<tag>{markup}</tag>` and returns the host plus the given child elements, captured before slot collection.
+     * @param {string} tag
+     * @param {string} markup
+     * @param {...string} roles `data-role` values of children to capture.
+     */
+    async function setupHost(tag, markup, ...roles) {
+        document.body.innerHTML = `<${tag}>${markup}</${tag}>`;
+        const host = document.querySelector(tag);
+        const children = roles.map(role => host.querySelector(`[data-role="${role}"]`));
+        await waitForBinding();
+        return { host, children };
+    }
+
+    /** Child nodes of a part without Lit's comment markers. */
+    function contentNodes(part) {
+        return Array.from(part.childNodes).filter(node => node.nodeType !== Node.COMMENT_NODE);
+    }
+
+    it('SC-401 nodes without a slot attribute are rendered by renderSlot() for the default slot', async () => {
+        const { host, children } = await setupHost('sc-nest-box', '<span data-role="content">content</span>', 'content');
+
+        expect(contentNodes(getPart(host, 'box-body'))).toEqual(children);
+        expect(getPart(host, 'box-footer').textContent).toBe('box footer fallback');
+    });
+
+    it('SC-402 an element with slot="default" goes to the default slot; renderSlot() and renderSlot(\'default\') are the same slot', async () => {
+        const { host: bareHost, children: bareChildren } = await setupHost('sc-bare-slot-host', '<span slot="default" data-role="content">content</span>', 'content');
+
+        expect(contentNodes(getPart(bareHost, 'box-body'))).toEqual(bareChildren);
+
+        const { host: boxHost, children: boxChildren } = await setupHost('sc-nest-box', '<span slot="default" data-role="content">content</span>', 'content');
+
+        expect(contentNodes(getPart(boxHost, 'box-body'))).toEqual(boxChildren);
+    });
+
+    it('SC-403 nodes with slot="x" are rendered by renderSlot(\'x\')', async () => {
+        const { host, children } = await setupHost('sc-nest-box', '<span slot="footer" data-role="footer">footer</span>', 'footer');
+
+        expect(contentNodes(getPart(host, 'box-footer'))).toEqual(children);
+        expect(getPart(host, 'box-body').textContent).toBe('box fallback');
+    });
+
+    it('SC-404 the slot attribute is removed from bound elements', async () => {
+        const { children } = await setupHost(
+            'sc-nest-box',
+            '<span slot="default" data-role="content">content</span><span slot="footer" data-role="footer">footer</span>',
+            'content',
+            'footer'
+        );
+
+        expect(children.map(child => child.hasAttribute('slot'))).toEqual([false, false]);
+    });
+
+    it('SC-405 multiple nodes for the same slot keep their source order', async () => {
+        const { host, children } = await setupHost(
+            'sc-nest-box',
+            '<span slot="footer" data-role="f1">f1</span><span data-role="a">a</span><span slot="footer" data-role="f2">f2</span><span data-role="b">b</span>',
+            'f1',
+            'a',
+            'f2',
+            'b'
+        );
+        const [f1, a, f2, b] = children;
+
+        expect(contentNodes(getPart(host, 'box-body'))).toEqual([a, b]);
+        expect(contentNodes(getPart(host, 'box-footer'))).toEqual([f1, f2]);
+    });
+
+    it('SC-406 renderSlot renders its fallback for a slot without collected nodes', async () => {
+        const { host: emptyHost } = await setupHost('sc-nest-box', '');
+
+        expect(getPart(emptyHost, 'box-body').textContent).toBe('box fallback');
+        expect(getPart(emptyHost, 'box-footer').textContent).toBe('box footer fallback');
+
+        const { host: footerOnlyHost } = await setupHost('sc-nest-box', '<span slot="footer">footer</span>');
+
+        expect(getPart(footerOnlyHost, 'box-body').textContent).toBe('box fallback');
+    });
+
+    it('SC-407 a slot without collected nodes and without a fallback renders nothing', async () => {
+        const { host } = await setupHost('sc-bare-slot-host', '');
+
+        expect(contentNodes(getPart(host, 'box-body'))).toEqual([]);
+    });
+
+    it('SC-408 text nodes always go to the default slot', async () => {
+        const { host, children } = await setupHost('sc-nest-box', 'before<span slot="footer" data-role="footer">footer</span>after', 'footer');
+
+        expect(getPart(host, 'box-body').textContent).toBe('beforeafter');
+        expect(contentNodes(getPart(host, 'box-footer'))).toEqual(children);
+    });
+
+    it('SC-409 a template that never calls renderSlot drops all collected children (the mixin is mandatory)', async () => {
+        const { host, children } = await setupHost(
+            'sc-no-slot-host',
+            'text<span data-role="content">content</span><span slot="footer" data-role="footer">footer</span>',
+            'content',
+            'footer'
+        );
+
+        expect(children.map(child => child.parentNode)).toEqual([null, null]);
+        expect(withoutComments(host.innerHTML)).toBe('<div data-role="box-body">static</div>');
+    });
+
+    it("SC-410 a renderSlot call inside another slot's fallback renders its own content or fallback", async () => {
+        const { host: emptyHost } = await setupHost('sc-nested-fallback-host', '');
+
+        expect(getPart(emptyHost, 'box-body').textContent).toBe('footer fallback');
+
+        const { host: footerHost, children: footerChildren } = await setupHost('sc-nested-fallback-host', '<span slot="footer" data-role="footer">footer</span>', 'footer');
+        const fallback = getPart(footerHost, 'box-body').querySelector(':scope > [data-role="fallback"]');
+
+        expect(contentNodes(fallback)).toEqual(footerChildren);
+
+        const { host: fullHost, children: fullChildren } = await setupHost(
+            'sc-nested-fallback-host',
+            '<span data-role="content">content</span><span slot="footer" data-role="footer">footer</span>',
+            'content',
+            'footer'
+        );
+        const [content, footer] = fullChildren;
+
+        expect(contentNodes(getPart(fullHost, 'box-body'))).toEqual([content]);
+        expect(footer.parentNode).toBeNull();
+    });
+
+    it('SC-411 <slot> elements in the slotted content are rendered as is, not treated as placeholders', async () => {
+        const { host, children } = await setupHost(
+            'sc-nest-box',
+            '<slot data-role="raw-slot">top</slot><span data-role="content"><slot name="footer">inner</slot></span>',
+            'raw-slot',
+            'content'
+        );
+
+        expect(contentNodes(getPart(host, 'box-body'))).toEqual(children);
+        expect(children[1].querySelector('slot')?.textContent).toBe('inner');
+        expect(getPart(host, 'box-footer').textContent).toBe('box footer fallback');
+    });
+});
+
+describe('SlotCollectorMixin - Template Element Support', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    /**
+     * Renders `<tag>{markup}</tag>` and returns the host plus the content nodes of its first `<template>`, captured before slot collection.
+     * @param {string} tag
+     * @param {string} markup
+     */
+    async function setupTemplateHost(tag, markup) {
+        document.body.innerHTML = `<${tag}>${markup}</${tag}>`;
+        const host = document.querySelector(tag);
+        const templateNodes = Array.from(host.querySelector('template')?.content.childNodes ?? []);
+        await waitForBinding();
+        return { host, templateNodes };
+    }
+
+    function contentNodes(part) {
+        return Array.from(part.childNodes).filter(node => node.nodeType !== Node.COMMENT_NODE);
+    }
+
+    it('SC-501 the content of a <template> is expanded into the default slot', async () => {
+        const { host, templateNodes } = await setupTemplateHost('sc-nest-box', '<template><span>a</span>text<span>b</span></template>');
+
+        expect(templateNodes).toHaveLength(3);
+        expect(contentNodes(getPart(host, 'box-body'))).toEqual(templateNodes);
+        expect(getPart(host, 'box-footer').textContent).toBe('box footer fallback');
+    });
+
+    it('SC-502 the content of a <template slot="x"> is expanded into the named slot', async () => {
+        const { host, templateNodes } = await setupTemplateHost('sc-nest-box', '<template slot="footer"><span>a</span><span>b</span></template>');
+
+        expect(contentNodes(getPart(host, 'box-footer'))).toEqual(templateNodes);
+        expect(getPart(host, 'box-body').textContent).toBe('box fallback');
+    });
+
+    it("SC-503 the template's slot wins; slot attributes of elements inside the template are ignored and kept as is", async () => {
+        const { host, templateNodes } = await setupTemplateHost('sc-nest-box', '<template slot="footer"><span slot="other">a</span><span slot="default">b</span></template>');
+
+        expect(contentNodes(getPart(host, 'box-footer'))).toEqual(templateNodes);
+        expect(templateNodes.map(node => node.getAttribute('slot'))).toEqual(['other', 'default']);
+        expect(getPart(host, 'box-body').textContent).toBe('box fallback');
+    });
+
+    it('SC-504 comment nodes inside a template are not collected', async () => {
+        const { host } = await setupTemplateHost('sc-nest-box', '<template><!-- note --><span>a</span><!-- note --></template>');
+
+        expect(host.slotted().map(node => node.nodeType)).toEqual([Node.ELEMENT_NODE]);
+    });
+
+    it('SC-505 whitespace-only text nodes inside a template are kept as content', async () => {
+        const { host, templateNodes } = await setupTemplateHost('sc-nest-box', '<template> <span>a</span> </template>');
+
+        expect(host.slotted()).toEqual(templateNodes);
+        expect(getPart(host, 'box-body').textContent).toBe(' a ');
+    });
+
+    it('SC-506 an empty <template> empties its slot on purpose: no fallback is rendered and hasSlotted returns true', async () => {
+        const { host } = await setupTemplateHost('sc-nest-box', '<template slot="footer"></template><template></template>');
+
+        expect(contentNodes(getPart(host, 'box-footer'))).toEqual([]);
+        expect(contentNodes(getPart(host, 'box-body'))).toEqual([]);
+        expect(host.hasSlotted('footer')).toBe(true);
+        expect(host.hasSlotted()).toBe(true);
+        expect(host.slotted('footer')).toEqual([]);
+    });
+
+    it('SC-507 the <template> element itself is not rendered', async () => {
+        const { host } = await setupTemplateHost('sc-nest-box', '<template><span>a</span></template><template slot="footer"><span>b</span></template>');
+
+        expect(host.querySelector('template')).toBeNull();
+    });
+
+    it('SC-508 custom elements inside a template are inert until rendered and upgraded once rendered in the host', async () => {
+        document.body.innerHTML = '<sc-bare-slot-host><template><sc-nest-box><span data-role="inner">inner</span></sc-nest-box></template></sc-bare-slot-host>';
+        const host = document.querySelector('sc-bare-slot-host');
+        const inertBox = host.querySelector('template').content.querySelector('sc-nest-box');
+        const inner = inertBox.querySelector('[data-role="inner"]');
+
+        expect(inertBox).not.toBeInstanceOf(customElements.get('sc-nest-box'));
+
+        await waitForBinding();
+        const renderedBox = getPart(host, 'box-body').querySelector(':scope > sc-nest-box');
+        await renderedBox.updateComplete;
+
+        expect(renderedBox).toBe(inertBox);
+        expect(renderedBox).toBeInstanceOf(customElements.get('sc-nest-box'));
+        expect(contentNodes(getPart(renderedBox, 'box-body'))).toEqual([inner]);
     });
 });
 
@@ -378,7 +933,7 @@ describe('SlotCollectorMixin - Lit Updates After Binding', () => {
         expect(host.querySelectorAll('slot')).toHaveLength(0);
     });
 
-    // Superseded by SC-1007: with SlotCollectorMixin2 a conditionally rendered slot shows its collected content.
+    // Superseded by SC-1007: with SlotCollectorMixin a conditionally rendered slot shows its collected content.
     // it('SC-1002 a <slot> rendered conditionally after the first update is not bound: it stays as a raw <slot> (documents current limitation)', async () => {
     //     document.body.innerHTML = `
     //         <sc-conditional-slot-host>
@@ -397,7 +952,7 @@ describe('SlotCollectorMixin - Lit Updates After Binding', () => {
     //     expect(host.querySelector('[data-role="extra-content"]')).toBeNull();
     // });
 
-    // Superseded by SC-1008: with SlotCollectorMixin2 a slot removed and re-added by a conditional re-render gets its content back.
+    // Superseded by SC-1008: with SlotCollectorMixin a slot removed and re-added by a conditional re-render gets its content back.
     // it('SC-1003 a bound <slot> removed by a conditional re-render loses its content and does not get it back (documents current limitation)', async () => {
     //     document.body.innerHTML = `
     //         <sc-conditional-slot-host show-extra>
@@ -703,7 +1258,7 @@ describe('SlotCollectorMixin - Nested / Composed Components', () => {
         expect(leaf.checkVisibility()).toBe(true);
     });
 
-    // Obsolete with SlotCollectorMixin2 (no <slot> scanning, so no foreign slots to skip). See SC-1119 for rendering a slot twice.
+    // Obsolete with SlotCollectorMixin (no <slot> scanning, so no foreign slots to skip). See SC-1119 for rendering a slot twice.
     // it('SC-1110 a <slot> inside a not-yet-defined custom element in the template is skipped and left untouched', async () => {
     //     document.body.innerHTML = '<sc-undefined-wrapper-host><span data-role="user-content">user</span></sc-undefined-wrapper-host>';
     //     await waitForBinding();
@@ -731,7 +1286,7 @@ describe('SlotCollectorMixin - Nested / Composed Components', () => {
         expect(host.querySelectorAll('slot')).toHaveLength(0);
     });
 
-    // Superseded by SC-1120..SC-1123: with SlotCollectorMixin2 renderSlot can be forwarded into a nested slot host.
+    // Superseded by SC-1120..SC-1123: with SlotCollectorMixin renderSlot can be forwarded into a nested slot host.
     // it('SC-1112 forwarding a host <slot> into a nested slot host is not supported: slotted content is not rendered (documents current limitation)', async () => {
     //     document.body.innerHTML = '<sc-forwarding-host><span data-role="user-content">user</span></sc-forwarding-host>';
     //     await waitForBinding();
@@ -1204,54 +1759,53 @@ COLLECTION TIMING / LIFECYCLE
 [x] SC-114 slotted content is already in place when 'first-render' fires
 [x] SC-115 children appended after binding report a single external slot change error
 
-PRE-BIND STATE (WAITING PERIOD)
-[ ] SC-201 slotted element children are not visible while waiting for binding
-[ ] SC-202 text nodes are detached from the host immediately during collection
-[ ] SC-203 whitespace-only text nodes are removed from the DOM and are not collected
-[ ] SC-204 non-whitespace text nodes are collected and preserve their order relative to elements
-[ ] SC-205 comment nodes are not collected and remain in the host light DOM
-[ ] SC-206 slotted elements become visible in their slots after binding
-[ ] SC-207 element hidden by the user (hidden attribute) stays invisible after binding
-[ ] SC-208 collected elements are detached from the host before bindSlots runs
+COLLECTION / CLASSIFICATION
+[x] SC-201 while the document is parsing, children stay in place untouched and the host is hidden by the collecting state (parse-time waiting period only; see SC-1307)
+[x] SC-202 text nodes stay in the host while the document is parsing and are moved into the slot on classification
+[x] SC-203 whitespace-only text nodes are removed from the DOM and are not part of slotted()
+[x] SC-204 non-whitespace text nodes keep their position relative to elements in the default slot (slot order itself: SC-1401)
+[x] SC-205 comment nodes are not collected and remain in the host light DOM
+[x] SC-206 the collecting state is set from construction and removed after the first render
+[x] SC-207 element hidden by the user (hidden attribute) stays invisible after classification
+[x] SC-208 collected elements are no longer children of the host in the first willUpdate
 
-TEXTCONTENT / INNERHTML OVERRIDES
-[ ] SC-301 textContent before binding returns the joined text of collected nodes
-[ ] SC-302 textContent before binding returns super.textContent when nothing was collected
-[ ] SC-303 textContent after binding returns the real (rendered) textContent
-[ ] SC-304 innerHTML before binding returns serialized collected nodes
-[ ] SC-305 innerHTML before binding strips the collector-added hidden attribute from the output
-[ ] SC-306 innerHTML before binding keeps a user-authored hidden attribute in the output
-[ ] SC-307 innerHTML before binding does not mutate the original collected nodes (clones are used)
-[ ] SC-308 innerHTML after binding returns the real (rendered) innerHTML
-[ ] SC-309 textContent setter delegates to the native setter
-[ ] SC-310 innerHTML setter delegates to the native setter
+TEXTCONTENT / INNERHTML (native: the collector does not modify children before classification)
+[x] SC-301 textContent while the document is parsing returns the source text (text nodes are not detached)
+[x] SC-302 innerHTML while the document is parsing returns the source markup unchanged (including a user-authored hidden attribute)
+[x] SC-303 an ancestor's innerHTML while the document is parsing serializes a nested host's source markup
+[x] SC-304 a component that reads a nested host's markup while the document is parsing and re-renders it shows the content
+[x] SC-305 textContent and innerHTML of a host whose children are not collected yet (not connected) return its children
+[x] SC-306 textContent after classification returns the rendered textContent
+[x] SC-307 innerHTML after classification returns the rendered innerHTML
+[x] SC-308 text assigned with textContent before connecting is collected into the default slot
+[x] SC-309 markup assigned with innerHTML before connecting is collected into its slots
+[x] SC-310 the same host returns the source content while the document is parsing and the rendered content after classification
+[x] SC-311 a host whose template has its own text returns the source content before connecting and the rendered content after it
+[x] SC-312 a host without content returns an empty textContent before connecting and the rendered fallback after it
+[x] SC-313 children removed from the host while the document is parsing are not slotted
 
-DEFAULT / NAMED SLOT BINDING
-[ ] SC-401 nodes without a slot attribute go to the default slot (<slot> without name)
-[ ] SC-402 <slot name="default"> is treated as the default slot
-[ ] SC-403 nodes with slot="x" are placed into <slot name="x">
-[ ] SC-404 the slot attribute is removed from bound elements
-[ ] SC-405 multiple nodes for the same slot keep their source order
-[ ] SC-406 the <slot> placeholder element itself is removed from the rendered DOM
-[ ] SC-407 a slot with no collected nodes renders its fallback content
-[ ] SC-408 a slot with no collected nodes and no fallback is simply removed
-[ ] SC-409 nodes targeting a slot name that does not exist in the template are dropped (not rendered)
-[ ] SC-410 duplicate slot names: the first slot receives nodes, the second renders its fallback
-[ ] SC-411 text nodes are always routed to the default slot
-[ ] SC-412 a template without any <slot> drops all collected children (important for mandatory mixin)
-[ ] SC-413 slots inside fallback content of another slot are handled correctly (static querySelectorAll list)
-[ ] SC-414 slotted content containing its own <slot> elements is not treated as a placeholder
+DEFAULT / NAMED SLOT BINDING (rendering the same slot twice: SC-1119)
+[x] SC-401 nodes without a slot attribute are rendered by renderSlot() for the default slot
+[x] SC-402 an element with slot="default" goes to the default slot; renderSlot() and renderSlot('default') are the same slot
+[x] SC-403 nodes with slot="x" are rendered by renderSlot('x')
+[x] SC-404 the slot attribute is removed from bound elements
+[x] SC-405 multiple nodes for the same slot keep their source order
+[x] SC-406 renderSlot renders its fallback for a slot without collected nodes
+[x] SC-407 a slot without collected nodes and without a fallback renders nothing
+[x] SC-408 text nodes always go to the default slot
+[x] SC-409 a template that never calls renderSlot drops all collected children (the mixin is mandatory; nodes never passed to renderSlot: SC-1503)
+[x] SC-410 a renderSlot call inside another slot's fallback renders its own content or fallback
+[x] SC-411 <slot> elements in the slotted content are rendered as is, not treated as placeholders
 
 TEMPLATE ELEMENT SUPPORT
-[ ] SC-501 <template> children are expanded into the default slot
-[ ] SC-502 <template slot="x"> children are expanded into the named slot
-[ ] SC-503 slot attributes on elements inside a template are ignored (template's slot wins)
-[ ] SC-504 comment nodes inside a template are filtered out
-[ ] SC-505 whitespace-only text nodes inside a template are currently kept (not trimmed like top-level ones)
-[ ] SC-506 validateNode is called for each template child with the template's slot name
-[ ] SC-507 template children rejected by validateNode are not rendered
-[ ] SC-508 empty <template> results in fallback content
-[ ] SC-509 the <template> element itself is not rendered
+[x] SC-501 the content of a <template> is expanded into the default slot
+[x] SC-502 the content of a <template slot="x"> is expanded into the named slot
+[x] SC-503 the template's slot wins; slot attributes of elements inside the template are ignored and kept as is
+[x] SC-504 comment nodes inside a template are not collected
+[x] SC-505 whitespace-only text nodes inside a template are kept as content (the template content is used as is)
+[x] SC-506 an empty <template> empties its slot on purpose: no fallback is rendered and hasSlotted returns true
+[x] SC-507 the <template> element itself is not rendered
+[x] SC-508 custom elements inside a template are inert until rendered and upgraded once rendered in the host
 
 PROP ATTRIBUTE SUPPORT
 [x] SC-601 an element with prop="x" is assigned to the property and not slotted
@@ -1265,24 +1819,24 @@ PROP ATTRIBUTE SUPPORT
 [x] SC-609 prop elements are not part of slotted() or renderSlot() content
 [x] SC-610 prop takes precedence over slot when both attributes exist
 
-VALIDATENODE OVERRIDE
-[ ] SC-701 default validateNode accepts every node
-[ ] SC-702 validateNode receives (node, slotName) with the resolved slot name ('default' when absent)
-[ ] SC-703 nodes rejected by validateNode are not rendered
-[ ] SC-704 when all nodes of a slot are rejected, the slot renders its fallback
-[ ] SC-705 validateNode is called for text nodes as well as elements
-[ ] SC-706 slot attribute is already removed from the element when validateNode is called
+VALIDATENODE OVERRIDE (removed in SlotCollectorMixin: the mixin does not filter nodes; consumers filter what they read from slotted())
+[-] SC-701 default validateNode accepts every node
+[-] SC-702 validateNode receives (node, slotName) with the resolved slot name ('default' when absent)
+[-] SC-703 nodes rejected by validateNode are not rendered
+[-] SC-704 when all nodes of a slot are rejected, the slot renders its fallback
+[-] SC-705 validateNode is called for text nodes as well as elements
+[-] SC-706 slot attribute is already removed from the element when validateNode is called
 
-AFTERSLOTSBINDED HOOK
-[ ] SC-801 afterSlotsBinded is called exactly once after binding
-[ ] SC-802 afterSlotsBinded(true) when any node was collected
-[ ] SC-803 afterSlotsBinded(false) when no node was collected
-[ ] SC-804 afterSlotsBinded receives true even if every node was rejected by validateNode or consumed by prop (current behavior)
-[ ] SC-805 bound content is in the DOM when afterSlotsBinded runs
+AFTERSLOTSBINDED HOOK (removed in SlotCollectorMixin: replaced by Lit's willUpdate / firstUpdated, see SC-15xx)
+[-] SC-801 afterSlotsBinded is called exactly once after binding
+[-] SC-802 afterSlotsBinded(true) when any node was collected
+[-] SC-803 afterSlotsBinded(false) when no node was collected
+[-] SC-804 afterSlotsBinded receives true even if every node was rejected by validateNode or consumed by prop (current behavior)
+[-] SC-805 bound content is in the DOM when afterSlotsBinded runs
 
-BINDSLOTS (PROTECTED API)
-[ ] SC-901 bindSlots called with no argument does not throw and renders fallbacks
-[ ] SC-902 subclass overriding bindSlots and calling super keeps standard behavior
+BINDSLOTS (PROTECTED API) (removed in SlotCollectorMixin: templates call renderSlot() instead)
+[-] SC-901 bindSlots called with no argument does not throw and renders fallbacks
+[-] SC-902 subclass overriding bindSlots and calling super keeps standard behavior
 
 LIT UPDATES AFTER BINDING
 [x] SC-1001 slotted content stays in place, once, after property updates and requestUpdate
@@ -1336,6 +1890,26 @@ FLICKER / VISUAL STABILITY
 [x] SC-1306 raw <slot> placeholders are never present in a painted frame
 [x] SC-1307 element defined before parsing: children arriving while the page is still parsed are never painted outside their slot
 [x] SC-1308 element defined before parsing: content is bound once parsing completes and the fallback is never painted
+
+SLOTTED() / HASSLOTTED() API
+[ ] SC-1401 slotted() without an argument returns the default slot nodes (ordering with text nodes: SC-204)
+[ ] SC-1402 slotted(name) returns only the nodes with slot="name", without their slot attribute
+[ ] SC-1403 slotted() returns an empty array for a slot without content and for an unknown slot name
+[ ] SC-1404 slotted() returns a copy: changing the returned array affects neither later slotted() calls nor renderSlot()
+[ ] SC-1405 slotted() returns the same node identities that renderSlot() renders
+[ ] SC-1406 <template> children are returned expanded by slotted(); the template element itself is not included
+[ ] SC-1407 hasSlotted() is true for default and named slots with content, false for empty and unknown slots
+[ ] SC-1408 hasSlotted() is false when the host contains only whitespace text and comments
+[ ] SC-1409 hasSlotted() is false for a slot whose only elements were consumed by prop
+
+LIFECYCLE USAGE (DATA CONSUMERS)
+[ ] SC-1501 slotted() and hasSlotted() already return the collected content in the first willUpdate, before the first render
+[ ] SC-1502 a property assigned from slotted() in the first willUpdate is rendered by the first render (no extra update)
+[ ] SC-1503 nodes consumed as data and never passed to renderSlot() are not in the rendered DOM
+[ ] SC-1504 slotted() keeps returning the same nodes in later updates (collection is not repeated)
+[ ] SC-1505 children appended after the first update are not added to slotted() or hasSlotted()
+[ ] SC-1506 rendered slot content is in place in firstUpdated
+[ ] SC-1507 a host without children has hasSlotted() false in the first willUpdate and keeps properties assigned before connecting
 
 SMOKE TESTS (planned — separate suite, not component tests)
 Run against the built `dist` bundles after `npm run build` (e.g. at the end of prepublishOnly), loading real HTML pages.

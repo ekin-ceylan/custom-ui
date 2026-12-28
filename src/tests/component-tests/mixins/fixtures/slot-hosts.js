@@ -212,6 +212,58 @@ export class PropHost extends LightComponentBase {
     }
 }
 
+/** Records the host's child nodes and default slot content in the first willUpdate: `<div data-role="box-body">{renderSlot()}</div>` */
+export class WillUpdateProbeHost extends LightComponentBase {
+    /** @type {{ childNodes: ChildNode[], slotted: (HTMLElement|Text)[] } | null} */
+    firstWillUpdate = null;
+
+    willUpdate(changedProperties) {
+        if (!this.hasUpdated) this.firstWillUpdate = { childNodes: [...this.childNodes], slotted: this.slotted() };
+        super.willUpdate(changedProperties);
+    }
+
+    render() {
+        return html`<div data-role="box-body">${this.renderSlot('default', 'box fallback')}</div>`;
+    }
+}
+
+/** Template with its own text: `<div>Label: {renderSlot('default', 'empty')}</div>` */
+export class LabelledHost extends LightComponentBase {
+    render() {
+        return html`<div>Label: ${this.renderSlot('default', 'empty')}</div>`;
+    }
+}
+
+/** Default slot rendered without a name argument and without a fallback: `<div data-role="box-body">{renderSlot()}</div>` */
+export class BareSlotHost extends LightComponentBase {
+    render() {
+        return html`<div data-role="box-body">${this.renderSlot()}</div>`;
+    }
+}
+
+/** Template that never calls renderSlot: `<div data-role="box-body">static</div>` */
+export class NoSlotHost extends LightComponentBase {
+    render() {
+        return html`<div data-role="box-body">static</div>`;
+    }
+}
+
+/**
+ * Footer slot rendered inside the default slot's fallback:
+ * `<div data-role="box-body">{renderSlot('default', <div data-role="fallback">{renderSlot('footer', 'footer fallback')}</div>)}</div>`
+ */
+export class NestedFallbackHost extends LightComponentBase {
+    render() {
+        const fallback = html`<div data-role="fallback">${this.renderSlot('footer', 'footer fallback')}</div>`;
+        return html`<div data-role="box-body">${this.renderSlot('default', fallback)}</div>`;
+    }
+}
+
+defineElement('sc-bare-slot-host', BareSlotHost);
+defineElement('sc-no-slot-host', NoSlotHost);
+defineElement('sc-nested-fallback-host', NestedFallbackHost);
+defineElement('sc-labelled-host', LabelledHost);
+defineElement('sc-will-update-probe', WillUpdateProbeHost);
 defineElement('sc-prop-host', PropHost);
 defineElement('sc-life-box', createLifeBoxClass());
 defineElement('sc-nest-box', createBoxClass('box'));
