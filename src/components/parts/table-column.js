@@ -1,5 +1,6 @@
 /**
  * Declares a data table column in markup or code. It is read once when assigned to the table (as slot content or through `fields`).
+ * When `label` is absent, its child nodes are moved into the rendered header.
  * Properties reflect to attributes, so markup and code produce the same element.
  */
 export default class TableColumn extends HTMLElement {

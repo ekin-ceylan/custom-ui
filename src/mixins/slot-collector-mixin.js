@@ -76,9 +76,11 @@ export default function SlotCollectorMixin(Base) {
          * Renders the content collected for a slot, or the fallback when the slot was not provided.
          * A slot provided empty on purpose (an empty `<template>`) renders nothing.
          * Use it in `render()` where a `<slot>` would be placed. A slot's nodes can be rendered in one place at a time.
+         * Returns the collected nodes or the fallback; `nothing` is used when the fallback is omitted or undefined.
+         * @template [T=typeof nothing]
          * @param {string} [name='default'] - Slot name (`slot="..."` attribute of the children).
-         * @param {unknown} [fallback=nothing] - Any Lit renderable shown when the slot was not provided.
-         * @returns {unknown}
+         * @param {T | typeof nothing} [fallback] - Any Lit renderable shown when the slot was not provided. Defaults to `nothing`.
+         * @returns {(HTMLElement|Text)[] | T | typeof nothing}
          * @protected
          */
         renderSlot(name = DEFAULT_SLOT, fallback = nothing) {

@@ -72,7 +72,7 @@ for (const [name, constructor] of [
 ```html
 <t-table table:aria-label="Employees">
     <table-column key="name" label="Name"></table-column>
-    <table-column key="years" label="Experience" sortable></table-column>
+    <table-column key="years" sortable><strong>Experience</strong></table-column>
     <table-row>
         <table-cell>Ada</table-cell>
         <table-cell value="5"><strong>5 years</strong></table-cell>
@@ -80,13 +80,42 @@ for (const [name, constructor] of [
 </t-table>
 ```
 
-- `table-column` reads its `key`, `label`, `sortable`, `sort-key`, `th-class`, `th-style`, `td-class`, and `td-style` attributes. If `label` is omitted, trimmed text content is used.
+- `table-column` reads its `key`, `label`, `sortable`, `sort-key`, `th-class`, `th-style`, `td-class`, and `td-style` attributes. See **Header rendering** for label and child-content precedence.
 - `table-cell` reads `key` and `value`. If `value` is omitted, trimmed text content is used. Its child nodes are kept as rich cell content and moved into the rendered cell.
 - A cell without a `key` uses the field at the same position when the row is converted. Fields must therefore be assigned before rows when supplying `TableRow` objects through properties. For slotted markup, columns are applied before rows.
 - A cell with no matching key is omitted from the generated data record. Extra cells without corresponding fields do not render.
 - Slotted columns and rows are consumed during the first update, not observed as a live template. Later changes to those original part elements do not update the component's field or item data.
 
 If a `fields` array contains any `TableColumn`, those elements are converted to `TableField` instances; plain field objects in that same array are retained. If an `items` array contains any `TableRow`, those rows are converted to item objects and ordinary item objects are retained. Arrays containing no corresponding part elements are stored as provided.
+
+## Header rendering
+
+For a `table-column`, the `label` attribute takes precedence over its children, even when the attribute is empty. The attribute value is rendered as plain text, not parsed as HTML. Without the attribute, the original child nodes are moved into the header and the column's trimmed `textContent` becomes `field.label`, which is also used in the sort button's accessible name:
+
+```html
+<table-column key="name"><strong>Name</strong></table-column>
+<table-column key="age" label="Age"><strong>Ignored</strong></table-column>
+<table-column key="empty" label=""><strong>Ignored</strong></table-column>
+```
+
+The same behavior works when assigning a `TableColumn` through `fields`:
+
+```js
+const column = document.createElement('table-column');
+column.key = 'name';
+const strong = document.createElement('strong');
+strong.textContent = 'Name';
+column.append(strong);
+table.fields = [column];
+```
+
+Register `table-column` first, as shown above. Assigning `column.label` sets the attribute and therefore selects the plain-text behavior instead. Similarly, a plain field object's `label` is text; there is no built-in `headerRenderer` or automatic HTML parsing for label strings.
+
+The moved nodes retain their identity and event listeners. They remain live, but `field.label` is captured when the column is assigned: changing a moved node's text later does not update the sort button's accessible name. Include meaningful text in a sortable column's content; an icon alone may leave the text label empty. A click inside a sortable header requests sorting unless propagation is stopped, so consider that behavior when adding interactive content.
+
+Reassigning an array containing the same converted field objects preserves their header nodes, including when reordering. Copying a field into a new object (for example, `{ ...field }`) or passing it to another table does not carry those saved nodes. After updating a converted field's `label`, request a render (for example, by assigning a new `fields` array): a different label displays as text instead of the nodes. If the label is later restored to its captured value, the original nodes are used again.
+
+The component moves existing nodes; it does not sanitize them. Applications must ensure that any untrusted content is handled safely before inserting it into the DOM.
 
 ## Cell rendering
 
@@ -121,19 +150,56 @@ Mark a field sortable with `sortable: true` or provide a `sortKey`. When `sortab
 
 ```js
 table.fields = [
-    { key: 'fullName', label: 'Name', sortKey: 'person.name' },
-    { key: 'age', label: 'Age', sortable: true },
+    { key: 'surname', label: 'Surname', sortable: true },
+    { key: 'department', label: 'Department', sortable: true },
+    { key: 'experience', label: 'Experience', sortable: true },
 ];
 
+const sourceItems = [
+    { surname: 'Yilmaz', department: 'Engineering', experience: 5 },
+    { surname: 'Demir', department: 'Design', experience: 8 },
+    { surname: 'Aydin', department: 'Engineering', experience: 2 },
+];
+table.items = sourceItems;
+
+const collator = new Intl.Collator('en', { numeric: true });
+
 table.addEventListener('sort-click', event => {
-    const { column, sort, field } = event.detail;
-    const nextSort = updateSort(sort, column);
-    table.items = sortItems(allPeople, nextSort);
+    const { column, sort, originalEvent } = event.detail;
+    const existing = sort.find(entry => entry.column === column);
+    const direction = !existing ? 'asc' : existing.direction === 'asc' ? 'desc' : null;
+    const criterion = { column, direction };
+    let nextSort;
+
+    if (originalEvent.shiftKey) {
+        if (existing) {
+            nextSort = direction
+                ? sort.map(entry => (entry.column === column ? criterion : entry))
+                : sort.filter(entry => entry.column !== column);
+        } else {
+            nextSort = [...sort, criterion];
+        }
+    } else {
+        nextSort = direction ? [criterion] : [];
+    }
+
+    table.items = [...sourceItems].sort((a, b) => {
+        for (const entry of nextSort) {
+            const factor = entry.direction === 'asc' ? 1 : -1;
+            const comparison = collator.compare(String(a[entry.column]), String(b[entry.column]));
+            if (comparison) return factor * comparison;
+        }
+        return 0;
+    });
     table.sort = nextSort;
 });
 ```
 
-`updateSort` and `sortItems` above represent application logic; the component does not provide them. Clicking a sortable header dispatches `sort-click` but does not change `sort` or reorder `items`.
+This example implements multi-column sorting in the consumer; the component does not provide this interaction or sorting algorithm. A normal click makes the clicked column the only criterion; if that column was already descending, it clears sorting. Shift-click adds a new column at the end (lowest priority), toggles an existing criterion from ascending to descending, or removes it when clicked again while descending. The sort order in `nextSort` is the priority order.
+
+The comparator checks criteria in that order and returns on the first non-equal value, so later columns break ties from earlier columns. It starts from `sourceItems` on each interaction so repeated clicks do not sort an already-sorted result as the new source. Adapt the value comparison for the application's data types, locale, null handling, or custom `sortKey` mappings. In particular, if a field's `sortKey` is not an item property, map `entry.column` to the corresponding value before comparing.
+
+Clicking a sortable header only dispatches `sort-click`; it does not change `sort` or reorder `items`. The consumer must assign both the newly sorted `items` and the matching `sort` criteria for the displayed state to stay in sync.
 
 `sort` must be an array of `{ column: string, direction: 'asc' | 'desc' }` entries. The `column` must be a non-empty string. Invalid assigned sort state causes the Lit update to throw an error. The array order defines sort priority. The component displays the matching direction, priority, and accessible labels; it does not validate that sort columns correspond to existing fields.
 
@@ -188,5 +254,6 @@ The accessible sort-button labels use the component locale messages. The compone
 - **The table is empty:** verify `fields` and `items` were assigned as properties, not string attributes, and wait for `updateComplete`.
 - **Markup did not display alongside assigned data:** default-slot columns replace assigned `fields`, and default-slot rows replace assigned `items` on the first update.
 - **Markup cells show no data:** check cell keys; keyless cells need a field at the same position when the row is converted. When creating `TableRow` values in JavaScript, set `fields` before `items`.
+- **Header markup is missing:** remove the column's `label` attribute to render its child nodes, and keep the converted field object when reassigning or reordering `fields`.
 - **Sorting does not change row order:** listen for `sort-click`, sort the application's data, and assign the resulting items and current sort state.
 - **Styles have no effect:** CSS is not injected or encapsulated. Include compatible styles for the registered custom-element tag.

@@ -20,11 +20,13 @@ import TableCell from '../parts/table-cell.js';
  * `TableField` ve satır nesnesine dönüştürülür. İlk render'da slot içindeki sütun/satırlar ilgili property'nin yerine geçer.
  * Anahtarı olmayan hücreler, atama anındaki `fields` içinde aynı sıradaki sütunun anahtarını kullanır.
  * Dönüştürülecek part içermeyen diziler aynen saklanır.
- * Hücre içerikleri render edilen hücreye taşınır.
+ * Hücre içerikleri ve `label` attribute'u olmayan sütun içerikleri render edilen hücrelere taşınır.
  */
 export default class DataTable extends LightComponentBase {
     /** @type {WeakMap<object, Map<string, ChildNode[]>>} */
     #slotCellContents = new WeakMap();
+    /** @type {WeakMap<TableFieldConfig, {label: string, nodes: ChildNode[]}>} */
+    #columnContents = new WeakMap();
     /** @type {TableFieldConfig[]} */
     #fields = [];
     /** @type {Record<string, unknown>[]} */
@@ -53,7 +55,18 @@ export default class DataTable extends LightComponentBase {
         if (!Array.isArray(value)) throw new TypeError('fields must be an array');
 
         const oldValue = this.#fields;
-        this.#fields = value.some(field => field instanceof TableColumn) ? value.map(field => (field instanceof TableColumn ? new TableField(field) : field)) : value;
+        this.#fields = value.some(field => field instanceof TableColumn)
+            ? value.map(field => {
+                  if (!(field instanceof TableColumn)) return field;
+                  const parsed = new TableField(field);
+
+                  if (!field.hasAttribute('label')) {
+                      this.#columnContents.set(parsed, { label: parsed.label, nodes: Array.from(field.childNodes) });
+                  }
+
+                  return parsed;
+              })
+            : value;
         this.requestUpdate('fields', oldValue);
     }
 
@@ -93,8 +106,10 @@ export default class DataTable extends LightComponentBase {
         const className = field.thClass ?? nothing;
         const sortable = Boolean(field.sortable || field.sortKey);
         const sortKey = field.sortKey || field.key;
+        const columnContent = this.#columnContents.get(field);
+        const labelContent = columnContent && columnContent.label === field.label ? columnContent.nodes : field.label;
 
-        if (!sortable) return html`<th style=${style} class=${className}>${field.label}</th>`;
+        if (!sortable) return html`<th style=${style} class=${className}>${labelContent}</th>`;
 
         const sortIcons = html`${triangle()} ${triangle()}`;
         const sortIndex = this.sort.findIndex(entry => entry.column === sortKey);
@@ -112,7 +127,7 @@ export default class DataTable extends LightComponentBase {
         const sortLabel = sortEntry ? this.localeMessages.sortColumnStateAriaLabel(sortEntry.direction, sortIndex + 1) : '';
 
         return html`<th style=${style} class=${className} data-sort=${sortDirection} aria-sort=${ariaSort} @click=${event => this.requestSort(sortKey, field, event)}>
-            ${field.label} <button type="button" aria-label=${sortLabel ? `${ariaLabel}. ${sortLabel}` : ariaLabel}>${sortIcons}</button>
+            ${labelContent} <button type="button" aria-label=${sortLabel ? `${ariaLabel}. ${sortLabel}` : ariaLabel}>${sortIcons}</button>
             ${sortEntry && this.sort.length > 1 ? html`<span data-sort-priority aria-hidden="true">${sortIndex + 1}</span>` : nothing}
         </th>`;
     }

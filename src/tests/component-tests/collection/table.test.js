@@ -359,6 +359,53 @@ describe('DataTable markup parts', () => {
         expect(cells[2].querySelector('button').textContent).toBe('Delete');
     });
 
+    it('renders column child nodes while keeping a text label for sorting', async () => {
+        const host = await initMarkupTable(`
+            <t-table>
+                <table-column key="name" sortable th-class="heading"><strong>Name</strong> <em>and surname</em></table-column>
+                <table-column key="age"><span>Age</span></table-column>
+            </t-table>
+        `);
+        const [sortableHeader, plainHeader] = host.querySelectorAll('th');
+        const strong = sortableHeader.querySelector('strong');
+        const onSort = vi.fn();
+        host.addEventListener('sort-click', onSort);
+
+        expect(host.fields[0].label).toBe('Name and surname');
+        expect(sortableHeader.className).toBe('heading');
+        expect(strong.textContent).toBe('Name');
+        expect(plainHeader.querySelector('span').textContent).toBe('Age');
+        expect(sortableHeader.querySelector('button').getAttribute('aria-label')).toBe(host.localeMessages.sortColumnAriaLabel('Name and surname'));
+
+        strong.click();
+        expect(onSort).toHaveBeenCalledTimes(1);
+        expect(onSort.mock.calls[0][0].detail.column).toBe('name');
+
+        host.sort = [{ column: 'name', direction: 'asc' }];
+        await host.updateComplete;
+        expect(sortableHeader.querySelector('strong')).toBe(strong);
+        expect(sortableHeader.getAttribute('aria-sort')).toBe('ascending');
+        expect(sortableHeader.querySelector('button').getAttribute('aria-label')).toContain(host.localeMessages.sortColumnAriaLabel('Name and surname'));
+    });
+
+    it('renders label attributes as text instead of child nodes, including empty labels', async () => {
+        const host = await initMarkupTable(`
+            <t-table>
+                <table-column key="name" label="&lt;strong&gt;Name&lt;/strong&gt;"><em>Ignored</em></table-column>
+                <table-column key="empty" label=""><strong>Ignored</strong></table-column>
+                <table-column key="text">  Plain text  </table-column>
+            </t-table>
+        `);
+        const headers = host.querySelectorAll('th');
+
+        expect(headers[0].textContent).toBe('<strong>Name</strong>');
+        expect(headers[0].querySelector('strong, em')).toBeNull();
+        expect(headers[1].textContent).toBe('');
+        expect(headers[1].querySelector('strong')).toBeNull();
+        expect(headers[2].textContent.trim()).toBe('Plain text');
+        expect(host.fields.map(field => field.label)).toEqual(['<strong>Name</strong>', '', 'Plain text']);
+    });
+
     it('keeps markup cell content with its item when items are reordered', async () => {
         const host = await initMarkupTable(`
             <t-table>
@@ -447,6 +494,39 @@ describe('DataTable programmatic parts', () => {
         expect(cells[0].className).toBe('cell');
         expect(cells[0].textContent.trim()).toBe('Ada');
         expect(cells[1].querySelector('button')).toBe(button);
+    });
+
+    it('preserves programmatic header nodes and their listeners across field reordering', async () => {
+        const name = /** @type {TableColumn} */ (document.createElement('table-column'));
+        const age = /** @type {TableColumn} */ (document.createElement('table-column'));
+        name.key = 'name';
+        age.key = 'age';
+        const nameContent = document.createElement('span');
+        const ageContent = document.createElement('strong');
+        nameContent.textContent = 'Name';
+        ageContent.textContent = 'Age';
+        const onClick = vi.fn();
+        nameContent.addEventListener('click', onClick);
+        name.append(nameContent);
+        age.append(ageContent);
+
+        const host = await initTable({ fields: [name, age, { key: 'city', label: 'City' }] });
+        expect(host.querySelector('th span')).toBe(nameContent);
+        host.fields = [host.fields[1], host.fields[0], host.fields[2]];
+        await host.updateComplete;
+
+        const headers = host.querySelectorAll('th');
+        expect(headers[0].querySelector('strong')).toBe(ageContent);
+        expect(headers[1].querySelector('span')).toBe(nameContent);
+        expect(headers[2].textContent).toBe('City');
+        nameContent.click();
+        expect(onClick).toHaveBeenCalledTimes(1);
+
+        host.fields[1].label = 'Updated';
+        host.fields = [...host.fields];
+        await host.updateComplete;
+        expect(host.querySelectorAll('th')[1].textContent).toBe('Updated');
+        expect(host.querySelectorAll('th')[1].querySelector('span')).toBeNull();
     });
 
     it('accepts plain items and rows together while keeping plain items as given', async () => {

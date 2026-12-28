@@ -10,11 +10,12 @@ export declare class SlotCollector {
      * Renders the content collected for a slot, or the fallback when the slot was not provided.
      * A slot provided empty on purpose (an empty `<template>`) renders nothing.
      * Use it in `render()` where a `<slot>` would be placed. A slot's nodes can be rendered in one place at a time.
+     * Returns the collected nodes or the fallback; `nothing` is used when the fallback is omitted or undefined.
      * @param name Slot name (`slot="..."` attribute of the children). Defaults to `'default'`.
      * @param fallback Any Lit renderable shown when the slot was not provided. Defaults to `nothing`.
      * @protected
      */
-    protected renderSlot(name?: string, fallback?: unknown): unknown;
+    protected renderSlot<T = typeof nothing>(name?: string, fallback?: T): (HTMLElement | Text)[] | T | typeof nothing;
 
     /**
      * Returns the nodes collected for a slot, e.g. to consume them as data instead of rendering them.
