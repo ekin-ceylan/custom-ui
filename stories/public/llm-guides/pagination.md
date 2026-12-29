@@ -142,6 +142,73 @@ typed-pagination button:focus-visible {
 
 Adjust the selectors for a different registered tag or subclass. The component does not consume design tokens itself; token-based styling must be provided by the application's stylesheet.
 
+### Responsive layouts
+
+The component does not switch layouts based on viewport size. Start with CSS: reduce gaps and button dimensions at narrow widths, or keep the controls on one line and let the navigation scroll horizontally when space is limited.
+
+```css
+typed-pagination > nav > ul {
+    flex-wrap: nowrap;
+    width: max-content;
+    min-width: 100%;
+}
+
+@media (max-width: 40rem) {
+    typed-pagination > nav > ul {
+        gap: 0.125rem;
+    }
+
+    typed-pagination button {
+        min-width: 2.25rem;
+        min-height: 2.25rem;
+        padding-inline: 0.375rem;
+    }
+}
+```
+
+For a more compact mobile layout, reduce `siblingCount` at a breakpoint and optionally add a page summary with `renderAdornment()`. The summary is shown only on narrow screens in this example; the component's first/previous/next/last controls remain available.
+
+For the subclass below, apply the baseline styles above using `responsive-pagination` in place of `typed-pagination`; the following rules add the narrow-screen adjustments.
+
+```js
+import { Pagination } from 'custom-ui';
+import { html } from 'lit';
+
+class ResponsivePagination extends Pagination {
+    renderAdornment() {
+        return html`<li class="pagination-summary">Page ${this.normalizedCurrentPage} of ${this.normalizedPageCount}</li>`;
+    }
+}
+
+if (!customElements.get('responsive-pagination')) {
+    customElements.define('responsive-pagination', ResponsivePagination);
+}
+
+const pagination = document.querySelector('responsive-pagination');
+const compactLayout = window.matchMedia('(max-width: 40rem)');
+const updateSiblingCount = () => {
+    pagination.siblingCount = compactLayout.matches ? 0 : 2;
+};
+
+compactLayout.addEventListener('change', updateSiblingCount);
+updateSiblingCount();
+```
+
+```css
+responsive-pagination .pagination-summary {
+    display: none;
+    white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+    responsive-pagination .pagination-summary {
+        display: list-item;
+    }
+}
+```
+
+If the component is mounted and unmounted dynamically, remove the media-query change listener during teardown. Keep layout changes in application CSS or a subclass; the base component does not provide a built-in responsive mode.
+
 To avoid showing unprocessed children before the first render, load these separate rules for the registered tag before its markup:
 
 ```css
