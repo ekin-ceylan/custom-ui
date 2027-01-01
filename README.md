@@ -1,171 +1,139 @@
-# Typed UI
+# Custom UI
 
-Field/data-type specific, accessible, extensible Web Components library.
+Custom UI is a collection of extensible [Lit](https://lit.dev/)-based Web Components for forms, data display, and other application interfaces. Components render in light DOM, so applications can style their markup with their own CSS.
 
-**Note:** "Typed" refers to field/data type (currency, number, plate, select, combobox...), not TypeScript.
+> **Custom UI** and the package name `custom-ui` are temporary. Examples below use the current package name; they do not assume that this project is available from the public npm registry.
 
-## Getting Started
+## What is included?
 
-> Note: `typed-ui` is not published to npm yet. The commands below assume it is.
+- Form controls such as `TextBox`, `TextArea`, `SelectBox`, and `ComboBox`.
+- Collection components including `DataTable`, `Pagination`, and `Carousel`.
+- Components such as `ModalDialog` and `Image`, plus base classes and mixins for building custom components.
+- A separate `RichTextEditor` entry point based on TipTap.
+- English and Turkish message catalogs, with locale configuration APIs.
 
-First, install the packages (for the default ESM build, `lit` is external):
+See the [exports](./src/exports/custom-ui.js) for the current core API. The rich-text add-on has its own [entry point](./src/exports/custom-ui-rich-text.js).
 
-```bash
-npm install typed-ui lit
-```
+## Using the library
 
-Then import the components you need and register them as custom elements:
-
-```js
-import { TextBox, PlateBox, SelectBox, CheckBox } from 'typed-ui';
-
-customElements.define('text-box', TextBox);
-customElements.define('plate-box', PlateBox);
-customElements.define('select-box', SelectBox);
-customElements.define('check-box', CheckBox);
-```
-
-Now you can use them in HTML:
-
-```html
-<text-box label="Name" required></text-box>
-<plate-box label="Plate"></plate-box>
-<select-box label="City"></select-box>
-```
-
-**Build variants (optional):** Typed UI ships 3 browser-ready builds in the dist folder:
-
-- ESM (external Lit): [dist/typed-ui.js](dist/typed-ui.js) (default export at `typed-ui`)
-- ESM (bundled Lit): [dist/typed-ui-with-lit.js](dist/typed-ui-with-lit.js) (export at `typed-ui/with-lit`)
-- IIFE (global): [dist/typed-ui.iife.js](dist/typed-ui.iife.js) (export at `typed-ui/iife`, global `window.TypedUI`)
-
-### ESM (Lit external) — recommended for bundlers
-
-This build treats `lit` as external (peer dependency). Use the install/import steps above.
-
-If you want to use this build directly in the browser (without a bundler), you must provide an import map for `lit` (and `lit/*`).
-
-```html
-<!-- Must appear before any <script type="module"> that imports typed-ui -->
-<script type="importmap">
-    {
-        "imports": {
-            "lit": "https://unpkg.com/lit@3.3.0/index.js?module",
-            "lit/": "https://unpkg.com/lit@3.3.0/"
-        }
-    }
-</script>
-```
-
-Then you can import Typed UI from a CDN:
-
-```html
-<script type="module">
-    import { TextBox, SelectBox } from 'https://unpkg.com/typed-ui/dist/typed-ui.js';
-
-    customElements.define('text-box', TextBox);
-    customElements.define('select-box', SelectBox);
-</script>
-```
-
-If you’re serving the build from your own app (for example from `./dist`), a namespace import can be convenient:
-
-```html
-<script type="module">
-    import * as TypedUI from './dist/typed-ui.js';
-
-    customElements.define('text-box', TypedUI.TextBox);
-    customElements.define('phone-box', TypedUI.PhoneBox);
-    customElements.define('select-box', TypedUI.SelectBox);
-</script>
-```
-
-### ESM (Lit bundled) — no import map needed
-
-This build bundles `lit` inside, so you can use it directly in the browser without configuring an import map.
+The following example assumes the current `custom-ui` package or a local build is available to your bundler. The ESM build requires `lit` as a peer dependency. Importing a class does **not** register its custom element.
 
 ```js
-import { TextBox, SelectBox } from 'typed-ui/with-lit';
+import { TextBox, SelectBox } from 'custom-ui';
 
 customElements.define('text-box', TextBox);
 customElements.define('select-box', SelectBox);
 ```
 
-Or directly from a CDN:
-
 ```html
-<script type="module">
-    import { TextBox, SelectBox } from 'https://unpkg.com/typed-ui/dist/typed-ui-with-lit.js';
+<form>
+    <text-box name="name" label="Name" required></text-box>
 
-    customElements.define('text-box', TextBox);
-    customElements.define('select-box', SelectBox);
-</script>
+    <select-box name="city" label="City" placeholder="Choose a city" required>
+        <option value="ank">Ankara</option>
+        <option value="ist">Istanbul</option>
+    </select-box>
 
-<text-box label="Email"></text-box>
-<select-box label="Country"></select-box>
+    <button type="submit">Submit</button>
+</form>
 ```
 
-### Global Install (IIFE)
+Place form controls inside the form and provide a `name` to include their native control values in form submission. Component updates are asynchronous; use `updateComplete` when reading rendered state after a property change.
 
-Use this when you prefer a classic script include and a global namespace.
+### Styling
+
+The library does **not** provide or inject CSS. Supply application styles for the registered tags and their light-DOM contents. Some components require structural styles for their intended behavior: for example, `Carousel` needs a flex track and an application of its `--carousel-offset` variable for sliding.
+
+The [library guide](./docs/library-guide.md#işlevsel-stil-gereksinimleri) explains functional styling requirements, and the [LLM guides](./stories/public/llm-guides) provide component-specific integration guidance and, where available, CSS examples.
+
+### Rich text
+
+The editor is a separate ESM entry point. In addition to `lit`, it requires `@tiptap/core` and `@tiptap/starter-kit` in the consuming application:
+
+```js
+import { RichTextEditor } from 'custom-ui/rich-text';
+
+customElements.define('rich-text-editor', RichTextEditor);
+```
 
 ```html
-<script src="https://unpkg.com/typed-ui/dist/typed-ui.iife.js"></script>
+<rich-text-editor name="description" label="Description"></rich-text-editor>
+```
+
+Provide your own editor styles; registration does not install a stylesheet.
+
+### Browser script
+
+After building the repository, the IIFE bundle can be served directly. The example assumes the page and `dist` are served from the same directory:
+
+```html
+<text-box name="name" label="Name"></text-box>
+
+<script src="./dist/custom-ui.iife.js"></script>
 <script>
-    const { TextBox, SelectBox } = window.TypedUI;
-
-    customElements.define('text-box', TextBox);
-    customElements.define('select-box', SelectBox);
+    customElements.define('text-box', CustomUI.TextBox);
 </script>
-
-<text-box label="Phone"></text-box>
-<select-box label="Role"></select-box>
 ```
+
+The IIFE exposes `CustomUI` and includes Lit. It does not include the separate rich-text add-on.
+
+## Package entry points
+
+| Entry point | Output | Description |
+| --- | --- | --- |
+| `custom-ui` | `dist/custom-ui.js` | Core ESM bundle; Lit is external. |
+| `custom-ui/rich-text` | `dist/custom-ui-rich-text.js` | Rich-text ESM add-on; core, Lit, and TipTap are external. |
+| `custom-ui/iife` | `dist/custom-ui.iife.js` | Browser IIFE with Lit, exposed as `CustomUI`. |
+| `custom-ui/vendor/lit` | `dist/custom-ui-lit-vendor.js` | Separate vendor bundle exposing selected Lit APIs. |
+| `custom-ui/vendor/tiptap` | `dist/custom-ui-tiptap-vendor.js` | Separate vendor bundle exposing selected TipTap APIs. |
+
+The build also generates `dist/custom-ui.d.ts` and `dist/custom-ui-rich-text.d.ts`. Vendor bundles are separate entry points; they are not automatically substituted for the ESM bundles' external dependencies.
+
+## Documentation
+
+- [Library guide](./docs/library-guide.md): architecture, component development, and styling.
+- [Testing policy](./docs/testing-policy.md): unit, component, and planned smoke-test conventions.
+- [LLM guides](./stories/public/llm-guides): guides for AI agents integrating and customizing individual components. These are served by Storybook, but are not included in the npm package.
+- Storybook: component examples and documentation, available locally with `npm run storybook`.
+
+The [carousel story](./stories/components/collection/carousel/carousel.stories.js) demonstrates application-provided carousel styles. Pagination is separate: handle `page-change-request` and synchronize it with the carousel's page state when combining them.
 
 ## Development
 
-Prerequisites:
-
-- Node.js 18+ (Vite 6)
-- npm
+Use Node.js and npm; Node.js 24 is a suitable choice for the current development dependencies.
 
 ```bash
 # Install dependencies
 npm install
 
-# If running tests, install Playwright browsers (one-time setup)
-npx playwright install
+# Install Chromium for browser tests
+npx playwright install chromium
 
-# Start development server
-npm run dev
-```
-
-Common commands:
-
-```bash
-# Run tests once (headless browser via Playwright)
-npm test
-
-# Watch tests (with coverage)
-npm run test:watch
-
-# Check formatting / auto-format
-npm run lint
-npm run format
-
-# Build all distributables into ./dist
+# Build bundles and type declarations into dist/
 npm run build
 
-# Preview the dev server build
-npm run preview
+# Start Storybook (its stories use the dist/ bundles)
+npm run storybook
 ```
 
-Notes:
+Other commands:
 
-- Open [the carousel demo](./text.html#carousel-demo-title) through the Vite dev server. `<typed-carousel>` uses its direct child elements as cards and requires [carousel.css](./src/styles/carousel.css). It renders no pagination controls. To use a separate `<typed-pagination>`, set the carousel's 1-based `currentPage` on `page-change-request` and sync the pager's `currentPage` and `pageCount` on the carousel's `page-change`.
-- `npm run build` generates the browser-ready bundles under `dist/` and type declarations at `dist/typed-ui.d.ts`.
-- Testing standards are documented in `TESTING_POLICY.md`.
+```bash
+# Run all tests, or one test file
+npm test
+npm test -- src/tests/component-tests/collection/carousel.test.js
+
+# Run tests in watch mode or with coverage
+npm run test:watch
+npm run test:coverage
+
+# Check or apply formatting to src/
+npm run lint
+npm run format
+```
+
+For local manual experiments, `npm run dev` starts Vite. The personal `playground/` directory is ignored by Git and is not included in a fresh checkout.
 
 ## License
 
-MIT
+[MIT](./LICENSE)

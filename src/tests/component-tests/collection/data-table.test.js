@@ -19,12 +19,12 @@ async function initTable(props = {}) {
     return host;
 }
 
-describe('DataTable rendering', () => {
+describe('TABLE-101 DataTable rendering', () => {
     afterEach(() => {
         document.body.innerHTML = '';
     });
 
-    it('renders table headers and rows from fields/items', async () => {
+    it('TABLE-101 renders table headers and rows from fields/items', async () => {
         const host = await initTable({
             fields: [
                 { key: 'name', label: 'Name' },
@@ -42,12 +42,12 @@ describe('DataTable rendering', () => {
     });
 });
 
-describe('DataTable field styles and classes', () => {
+describe('STYLE-201 DataTable field styles and classes', () => {
     afterEach(() => {
         document.body.innerHTML = '';
     });
 
-    it('applies field styles and classes to headers and cells', async () => {
+    it('STYLE-201 applies field styles and classes to headers and cells', async () => {
         const host = await initTable({
             fields: [
                 {
@@ -72,12 +72,12 @@ describe('DataTable field styles and classes', () => {
     });
 });
 
-describe('DataTable cell renderer', () => {
+describe('CELL-301 DataTable cell renderer', () => {
     afterEach(() => {
         document.body.innerHTML = '';
     });
 
-    it('renders custom content with row context while retaining cell styles', async () => {
+    it('CELL-301 renders interactive custom content with row context', async () => {
         const items = [{ name: 'Ada' }, { name: 'Grace' }];
         const onAction = vi.fn();
         const renderer = vi.fn(({ item, index }) => html`<button type="button" @click=${() => onAction(item)}>Open ${index}</button>`);
@@ -90,19 +90,42 @@ describe('DataTable cell renderer', () => {
         const rows = host.querySelectorAll('tbody tr');
         const cell = rows[1].querySelectorAll('td')[1];
         expect(renderer).toHaveBeenNthCalledWith(2, { field: actionField, item: items[1], value: undefined, index: 1 });
-        expect(cell.className).toBe('actions');
-        expect(cell.style.textAlign).toBe('right');
         expect(cell.querySelector('button').textContent.trim()).toBe('Open 1');
         cell.querySelector('button').click();
         expect(onAction).toHaveBeenCalledWith(items[1]);
         expect(rows[0].querySelector('td').textContent.trim()).toBe('Ada');
-
-        host.items = [items[1]];
-        await host.updateComplete;
-        expect(host.querySelector('button').textContent.trim()).toBe('Open 0');
     });
 
-    it('passes the cell value and uses the renderer result even when it is empty', async () => {
+    it('CELL-302 retains cell styles when using a custom renderer', async () => {
+        const field = new TableField({
+            key: 'name',
+            label: 'Name',
+            tdClass: 'actions',
+            tdStyle: 'text-align: right;',
+            cellRenderer: ({ value }) => html`<span>${value}</span>`,
+        });
+        const host = await initTable({ fields: [field], items: [{ name: 'Ada' }] });
+        const cell = host.querySelector('tbody td');
+
+        expect(cell.className).toBe('actions');
+        expect(cell.style.textAlign).toBe('right');
+        expect(cell.querySelector('span').textContent).toBe('Ada');
+    });
+
+    it('CELL-303 updates the renderer index when rows change', async () => {
+        const items = [{ name: 'Ada' }, { name: 'Grace' }];
+        const host = await initTable({
+            fields: [{ key: 'name', label: 'Name', cellRenderer: ({ index }) => html`<span>${index}</span>` }],
+            items,
+        });
+
+        expect(host.querySelectorAll('tbody span')[1].textContent).toBe('1');
+        host.items = [items[1]];
+        await host.updateComplete;
+        expect(host.querySelector('tbody span').textContent).toBe('0');
+    });
+
+    it('CELL-304 passes the cell value and uses an empty renderer result', async () => {
         const renderer = vi.fn(() => null);
         const field = { key: 'name', label: 'Name', cellRenderer: renderer };
         const item = { name: 'Ada' };
@@ -116,12 +139,12 @@ describe('DataTable cell renderer', () => {
     });
 });
 
-describe('DataTable scoped attributes', () => {
+describe('ATTR-401 DataTable scoped attributes', () => {
     afterEach(() => {
         document.body.innerHTML = '';
     });
 
-    it('forwards table-scoped attributes to the inner table on render', async () => {
+    it('ATTR-401 forwards table-scoped attributes to the inner table on render', async () => {
         const host = document.createElement('t-table');
         host.setAttribute('id', 'host-id');
         host.setAttribute('table:id', 'inner-id');
@@ -145,12 +168,12 @@ describe('DataTable scoped attributes', () => {
     });
 });
 
-describe('DataTable sorting', () => {
+describe('SORT-501 DataTable sorting', () => {
     afterEach(() => {
         document.body.innerHTML = '';
     });
 
-    it('reflects multiple external sort criteria and their priorities without sorting items', async () => {
+    it('SORT-501 reflects external sort criteria and priorities without sorting items', async () => {
         const items = [{ name: 'Zoe' }, { name: 'Ada' }];
         const host = await initTable({
             fields: [
@@ -199,13 +222,13 @@ describe('DataTable sorting', () => {
         expect(otherHeader.querySelectorAll('svg')).toHaveLength(2);
     });
 
-    it('rejects invalid sort criteria', async () => {
+    it('SORT-502 rejects invalid sort criteria', async () => {
         const host = await initTable();
         host.sort = [{ column: 'name', direction: 'ascending' }];
         await expect(host.updateComplete).rejects.toThrow("'sort' must be an array");
     });
 
-    it('exposes an independent snapshot of the current criteria in sort-click', async () => {
+    it('SORT-503 exposes an independent snapshot of the current criteria in sort-click', async () => {
         const host = await initTable({
             fields: [{ key: 'name', label: 'Name', sortable: true }],
             sort: [{ column: 'name', direction: 'desc' }],
@@ -223,14 +246,14 @@ describe('DataTable sorting', () => {
         expect(host.querySelector('th').getAttribute('data-sort')).toBe('desc');
     });
 
-    it('sets aria-sort on only one header when sort keys are shared', async () => {
+    it('SORT-504 sets aria-sort on only one header when sort keys are shared', async () => {
         const field = { key: 'name', label: 'Name', sortable: true };
         const host = await initTable({ fields: [field, field], sort: [{ column: 'name', direction: 'desc' }] });
         expect(host.querySelectorAll('th[data-sort="desc"]')).toHaveLength(2);
         expect(host.querySelectorAll('th[aria-sort="descending"]')).toHaveLength(1);
     });
 
-    it('renders sort icons only for sortable headers and dispatches the sort key', async () => {
+    it('SORT-505 renders sort controls only for sortable headers', async () => {
         const host = await initTable({
             fields: [
                 { key: 'name', label: 'Name', sortable: true },
@@ -247,7 +270,16 @@ describe('DataTable sorting', () => {
         expect(headers[1].querySelectorAll('svg')).toHaveLength(2);
         expect(headers[2].querySelector('button')).toBeNull();
         expect(sortButtons).toHaveLength(2);
+    });
 
+    it('SORT-506 dispatches the custom or default sort key', async () => {
+        const host = await initTable({
+            fields: [
+                { key: 'name', label: 'Name', sortable: true },
+                { key: 'fullName', label: 'Full name', sortKey: 'person.fullName' },
+            ],
+        });
+        const sortButtons = Array.from(host.querySelectorAll('thead button'));
         const eventPromise = new Promise(resolve => {
             host.addEventListener('sort-click', resolve, { once: true });
         });
@@ -271,7 +303,7 @@ describe('DataTable sorting', () => {
         expect(defaultSortEvent.detail.column).toBe('name');
     });
 
-    it('dispatches once from header, button and keyboard activation', async () => {
+    it('SORT-507 dispatches once from header, button and keyboard activation', async () => {
         const host = await initTable({
             fields: [
                 { key: 'name', label: 'Name', sortable: true },
@@ -301,19 +333,9 @@ describe('DataTable sorting', () => {
         await user.keyboard('{Enter} ');
         expect(onSort).toHaveBeenCalledTimes(4);
     });
-
-    it('uses the field key as sortKey when sortable is enabled', () => {
-        const field = new TableField({ key: 'name', sortable: true });
-        const customSortField = new TableField({ key: 'name', sortKey: 'person.name' });
-
-        expect(field.sortKey).toBe('name');
-        expect(field.sortable).toBe(true);
-        expect(customSortField.sortKey).toBe('person.name');
-        expect(customSortField.sortable).toBe(true);
-    });
 });
 
-describe('DataTable markup parts', () => {
+describe('MARKUP-601 DataTable markup parts', () => {
     afterEach(() => {
         document.body.innerHTML = '';
     });
@@ -327,7 +349,7 @@ describe('DataTable markup parts', () => {
         return host;
     }
 
-    it('converts columns, rows and cells into fields and items', async () => {
+    it('MARKUP-601 converts columns, rows and cells into fields and items', async () => {
         const host = await initMarkupTable(`
             <t-table>
                 <table-column key="name" label="Name" sortable th-class="heading" th-style="color: red;" td-class="cell" td-style="color: blue;"></table-column>
@@ -359,7 +381,7 @@ describe('DataTable markup parts', () => {
         expect(cells[2].querySelector('button').textContent).toBe('Delete');
     });
 
-    it('renders column child nodes while keeping a text label for sorting', async () => {
+    it('MARKUP-602 renders column child nodes while keeping a text label for sorting', async () => {
         const host = await initMarkupTable(`
             <t-table>
                 <table-column key="name" sortable th-class="heading"><strong>Name</strong> <em>and surname</em></table-column>
@@ -388,7 +410,7 @@ describe('DataTable markup parts', () => {
         expect(sortableHeader.querySelector('button').getAttribute('aria-label')).toContain(host.localeMessages.sortColumnAriaLabel('Name and surname'));
     });
 
-    it('renders label attributes as text instead of child nodes, including empty labels', async () => {
+    it('MARKUP-603 renders label attributes as text instead of child nodes, including empty labels', async () => {
         const host = await initMarkupTable(`
             <t-table>
                 <table-column key="name" label="&lt;strong&gt;Name&lt;/strong&gt;"><em>Ignored</em></table-column>
@@ -406,7 +428,7 @@ describe('DataTable markup parts', () => {
         expect(host.fields.map(field => field.label)).toEqual(['<strong>Name</strong>', '', 'Plain text']);
     });
 
-    it('keeps markup cell content with its item when items are reordered', async () => {
+    it('MARKUP-604 keeps markup cell content with its item when items are reordered', async () => {
         const host = await initMarkupTable(`
             <t-table>
                 <table-column key="name" label="Name"></table-column>
@@ -422,7 +444,7 @@ describe('DataTable markup parts', () => {
         expect(Array.from(host.querySelectorAll('tbody button'))).toEqual([graceButton, adaButton]);
     });
 
-    it('replaces assigned properties with markup of the same kind', async () => {
+    it('MARKUP-605 replaces assigned properties with markup of the same kind', async () => {
         const host = document.createElement('t-table');
         host.innerHTML = '<table-column key="name" label="Markup"></table-column><table-row><table-cell>Markup</table-cell></table-row>';
         host.fields = [{ key: 'name', label: 'Property' }];
@@ -435,7 +457,7 @@ describe('DataTable markup parts', () => {
         expect(host.querySelector('td').textContent.trim()).toBe('Markup');
     });
 
-    it('keeps assigned items when markup contains only columns', async () => {
+    it('MARKUP-606 keeps assigned items when markup contains only columns', async () => {
         const host = document.createElement('t-table');
         host.innerHTML = '<table-column key="name" label="Markup"></table-column>';
         host.items = [{ name: 'Property' }];
@@ -448,7 +470,7 @@ describe('DataTable markup parts', () => {
     });
 });
 
-describe('DataTable programmatic parts', () => {
+describe('PART-701 DataTable programmatic parts', () => {
     afterEach(() => {
         document.body.innerHTML = '';
     });
@@ -471,7 +493,7 @@ describe('DataTable programmatic parts', () => {
         return row;
     }
 
-    it('produces the same fields, items and cell content as markup', async () => {
+    it('PART-701 produces the same fields, items and cell content as markup', async () => {
         const name = /** @type {TableColumn} */ (document.createElement('table-column'));
         Object.assign(name, { key: 'name', label: 'Name', sortable: true, tdClass: 'cell' });
         const action = /** @type {TableColumn} */ (document.createElement('table-column'));
@@ -496,7 +518,7 @@ describe('DataTable programmatic parts', () => {
         expect(cells[1].querySelector('button')).toBe(button);
     });
 
-    it('preserves programmatic header nodes and their listeners across field reordering', async () => {
+    it('PART-702 preserves programmatic header nodes and their listeners across field reordering', async () => {
         const name = /** @type {TableColumn} */ (document.createElement('table-column'));
         const age = /** @type {TableColumn} */ (document.createElement('table-column'));
         name.key = 'name';
@@ -521,6 +543,20 @@ describe('DataTable programmatic parts', () => {
         expect(headers[2].textContent).toBe('City');
         nameContent.click();
         expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('PART-703 renders an updated label instead of header nodes after reordering', async () => {
+        const name = /** @type {TableColumn} */ (document.createElement('table-column'));
+        name.key = 'name';
+        const nameContent = document.createElement('span');
+        nameContent.textContent = 'Name';
+        name.append(nameContent);
+        const host = await initTable({ fields: [name, { key: 'age', label: 'Age' }] });
+        expect(host.querySelector('th span')).toBe(nameContent);
+
+        host.fields = [host.fields[1], host.fields[0]];
+        await host.updateComplete;
+        expect(host.querySelectorAll('th')[1].querySelector('span')).toBe(nameContent);
 
         host.fields[1].label = 'Updated';
         host.fields = [...host.fields];
@@ -529,7 +565,7 @@ describe('DataTable programmatic parts', () => {
         expect(host.querySelectorAll('th')[1].querySelector('span')).toBeNull();
     });
 
-    it('accepts plain items and rows together while keeping plain items as given', async () => {
+    it('PART-704 accepts plain items and rows together while keeping plain items as given', async () => {
         const plain = { name: 'Grace' };
         const host = await initTable({ fields: [{ key: 'name', label: 'Name' }] });
         host.items = [plain, createRow(createCell({}, [document.createTextNode('Ada')]))];
@@ -540,7 +576,7 @@ describe('DataTable programmatic parts', () => {
         expect(Array.from(host.querySelectorAll('tbody td'), cell => cell.textContent.trim())).toEqual(['Grace', 'Ada']);
     });
 
-    it('resolves keyless cells with the fields assigned before the rows', async () => {
+    it('PART-705 resolves keyless cells with the fields assigned before the rows', async () => {
         const host = await initTable();
         host.items = [createRow(createCell({}, [document.createTextNode('Ada')]), createCell({ key: 'age' }, [document.createTextNode('37')]))];
         host.fields = [
@@ -552,12 +588,16 @@ describe('DataTable programmatic parts', () => {
         expect(host.items).toEqual([{ age: '37' }]);
     });
 
-    it('rejects non-array fields and items', async () => {
+    it('PART-706 rejects non-array fields', async () => {
         const host = await initTable();
 
         expect(() => {
             host.fields = /** @type {any} */ ('nope');
         }).toThrow(/fields must be an array/i);
+    });
+
+    it('PART-707 rejects non-array items', async () => {
+        const host = await initTable();
         expect(() => {
             host.items = /** @type {any} */ ({});
         }).toThrow(/items must be an array/i);
@@ -565,65 +605,46 @@ describe('DataTable programmatic parts', () => {
 });
 
 /*
-# DataTable Test Case Listesi
-
-## 1. Tablo / Veri Gösterimi
-
-* [x] TABLE-001 — Renderer olmayan hücrede alanın değeri gösterilir.
-* [x] TABLE-002 — Başlıklar ve satırlar `fields`/`items` üzerinden oluşturulur.
-
----
-
-## 2. Sütun Stilleri
-
-* [x] STYLE-001 — `thClass` ve `thStyle` başlık hücresine uygulanır.
-* [x] STYLE-002 — `tdClass` ve `tdStyle` veri hücresine uygulanır.
-* [x] STYLE-003 — Özel renderer kullanıldığında hücre sınıfı ve stili korunur.
-
----
-
-## 3. Hücre Renderer
-
-* [x] CELL-001 — Renderer `field`, `item`, `value` ve sıfır tabanlı `index` alır.
-* [x] CELL-002 — Veride bulunmayan alan için renderer `undefined` değerini alır.
-* [x] CELL-003 — Renderer Lit şablonu ve etkileşimli buton oluşturabilir; buton doğru satırı kullanır.
-* [x] CELL-004 — Satırlar güncellendiğinde renderer güncel indeksi alır.
-* [x] CELL-005 — Renderer `null` döndürdüğünde varsayılan değer gösterilmez.
-* [x] CELL-006 — `TableField` ile verilen renderer kullanılır.
-
----
-
-## 4. İç Tablo Attribute'ları
-
-* [x] ATTR-001 — `table:` önekli attribute'lar iç tabloya aktarılır.
-* [x] ATTR-002 — Host attribute'u ve farklı önekli attribute iç tabloya aktarılmaz.
-* [x] ATTR-003 — Attribute değişiklikleri ve silinmesi yeniden render sırasında iç tabloya yansır.
-
----
-
-## 5. Sıralama
-
-* [x] SORT-001 — Harici çoklu sıralamanın yönleri ve öncelikleri gösterilir.
-* [x] SORT-002 — Sıralama durumu değiştirildiğinde veya temizlendiğinde başlıklar güncellenir.
-* [x] SORT-003 — Sıralama durumu verilerin sırasını değiştirmez.
-* [x] SORT-004 — Geçersiz sıralama yönü reddedilir.
-* [x] SORT-005 — `sort-click` sıralama ölçütlerinin bağımsız bir kopyasını içerir.
-* [x] SORT-006 — Aynı sıralama anahtarını kullanan başlıklardan yalnızca birinde `aria-sort` bulunur.
-* [x] SORT-007 — Sıralama ikonları yalnızca sıralanabilir başlıklarda gösterilir.
-* [x] SORT-008 — `sort-click` alanı, sıralama anahtarını ve orijinal olayı içerir.
-* [x] SORT-009 — Başlık, buton ve klavye etkileşimleri birer sıralama olayı üretir.
-* [x] SORT-010 — Sıralanamaz başlığa tıklamak olay üretmez.
-* [x] SORT-011 — Sıralama butonunun erişilebilir adı durumu ve önceliği yansıtır.
-* [x] SORT-012 — `TableField`, sıralama anahtarı verilmediğinde alan anahtarını kullanır.
-
----
-
-## 6. İşaretleme Parçaları
-
-* [x] PART-001 — `table-column` attribute'ları `fields` değerine dönüştürülür; `label` yoksa metin kullanılır.
-* [x] PART-002 — `table-row`/`table-cell` içerikleri `items` değerine dönüştürülür; `value` yoksa metin kullanılır.
-* [x] PART-003 — `key` belirtilmeyen hücre, aynı sıradaki sütunun anahtarını kullanır.
-* [x] PART-004 — Hücre içeriği render edilen hücreye taşınır ve sütun sınıf/stilleri uygulanır.
-* [x] PART-005 — Satırlar yeniden sıralandığında hücre içeriği kendi satırıyla birlikte taşınır.
-* [x] PART-006 — Atanmış `fields`/`items` property'leri işaretlemeye göre önceliklidir.
-*/
+ * DataTable test cases
+ *
+ * Rendering
+ * [x] TABLE-101 - Renders headers and rows from fields and items.
+ *
+ * Field styles and classes
+ * [x] STYLE-201 - Applies configured header and cell styles and classes.
+ *
+ * Cell renderer
+ * [x] CELL-301 - Renders interactive custom content with row context.
+ * [x] CELL-302 - Retains cell styles when using a custom renderer.
+ * [x] CELL-303 - Updates the renderer index when rows change.
+ * [x] CELL-304 - Passes the cell value and uses an empty renderer result.
+ *
+ * Scoped attributes
+ * [x] ATTR-401 - Forwards table-scoped attributes to the inner table on render.
+ *
+ * Sorting
+ * [x] SORT-501 - Reflects external sort criteria and priorities without sorting items.
+ * [x] SORT-502 - Rejects invalid sort criteria.
+ * [x] SORT-503 - Exposes an independent snapshot of the current criteria in sort-click.
+ * [x] SORT-504 - Sets aria-sort on only one header when sort keys are shared.
+ * [x] SORT-505 - Renders sort controls only for sortable headers.
+ * [x] SORT-506 - Dispatches the custom or default sort key.
+ * [x] SORT-507 - Dispatches once from header, button and keyboard activation.
+ *
+ * Markup parts
+ * [x] MARKUP-601 - Converts columns, rows and cells into fields and items.
+ * [x] MARKUP-602 - Renders column child nodes while keeping a text label for sorting.
+ * [x] MARKUP-603 - Renders label attributes as text instead of child nodes, including empty labels.
+ * [x] MARKUP-604 - Keeps markup cell content with its item when items are reordered.
+ * [x] MARKUP-605 - Replaces assigned properties with markup of the same kind.
+ * [x] MARKUP-606 - Keeps assigned items when markup contains only columns.
+ *
+ * Programmatic parts
+ * [x] PART-701 - Produces the same fields, items and cell content as markup.
+ * [x] PART-702 - Preserves programmatic header nodes and their listeners across field reordering.
+ * [x] PART-703 - Renders an updated label instead of header nodes after reordering.
+ * [x] PART-704 - Accepts plain items and rows together while keeping plain items as given.
+ * [x] PART-705 - Resolves keyless cells with the fields assigned before the rows.
+ * [x] PART-706 - Rejects non-array fields.
+ * [x] PART-707 - Rejects non-array items.
+ */

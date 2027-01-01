@@ -1,3 +1,7 @@
+---
+applyTo: "**/*.reference.md"
+---
+
 # Reference Docs Standard (.reference.md)
 
 This repository uses sidecar reference docs to make module behavior discoverable without repeated deep analysis.
