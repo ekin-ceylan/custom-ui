@@ -1,6 +1,7 @@
 node_modules/
 dist/
 coverage/
+playground/
 
 # Sistem dosyaları
 .DS_Store

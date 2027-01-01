@@ -1,5 +1,5 @@
 import { Carousel, defineComponent } from '../../../../dist/custom-ui.js';
-import '../../../../src/styles/carousel.css';
+import '../../../assets/styles/carousel.css';
 import '../../../assets/styles/carousel-slider.css';
 
 defineComponent('typed-carousel', Carousel);

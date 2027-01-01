@@ -1,6 +1,6 @@
 import { html, render } from 'lit';
 import { DataTable, defineComponent } from '../../../../dist/custom-ui.js';
-import '../../../../src/styles/table.css';
+import '../../../assets/styles/table.css';
 
 defineComponent('t-table', DataTable);
 

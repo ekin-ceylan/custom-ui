@@ -235,13 +235,7 @@ The component does not emit a data-change event when properties are assigned. Li
 
 ## Styling
 
-The component has no Shadow DOM and does not inject CSS. Page styles affect its markup. The repository's table stylesheet can be included in a source/workspace setup:
-
-```js
-import 'custom-ui/src/styles/table.css';
-```
-
-If that path is not available in the installed package, provide application CSS. The repository stylesheet targets `<t-table>` and includes horizontal overflow, basic table spacing, sort-button styling, and the `numeric` class. Customize or replace those rules as needed. If registering the class under a different tag, adjust selectors that target `t-table`.
+The component has no Shadow DOM and does not inject CSS. Page styles affect its markup. The Storybook example uses `stories/assets/styles/table.css`, which is not included in the installed package; provide application CSS for your own usage. The Storybook stylesheet targets `<t-table>` and includes horizontal overflow, basic table spacing, sort-button styling, and the `numeric` class. Customize or replace those rules as needed. If registering the class under a different tag, adjust selectors that target `t-table`.
 
 The inner table is a native `<table>` with `<thead>`, `<tbody>`, `<tr>`, `<th>`, and `<td>` elements. Set an accessible name on it using `table:aria-label` or another appropriate `table:`-scoped attribute. The component does not add captions, row headers, pagination controls, or selection controls.
 
