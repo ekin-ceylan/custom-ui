@@ -6,6 +6,7 @@ import PasswordBox from './password-box.js';
  * - Can be used after defining like `defineElement('new-password-box', NewPasswordBox)` or `customElement.define('new-password-box', NewPasswordBox)`.
  * - The `required`, `pattern`, `maxlength`, `minlength`, `min`, `max` attributes can be used for validation.
  * - The `allow-pattern` attribute determines which characters are allowed to be entered. For example, if `allow-pattern="\d"` then only numeric input is allowed.
+ * - The strength status has `data-visually-hidden`. If it should be hidden visually, use CSS that keeps it available to assistive technology.
  * @example <new-password-box name="new-password" required allow-pattern="\S" minlength="8"></new-password-box>
  * @extends {PasswordBox}
  */

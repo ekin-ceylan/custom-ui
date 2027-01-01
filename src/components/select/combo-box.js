@@ -14,6 +14,8 @@ import ListboxMixin from '../../mixins/listbox-mixin.js';
  * - The `options` property accepts an array of option objects or HTMLOptionElements to populate the dropdown list.
  * - The `value` property reflects the currently selected option's value, and the `selectedOption` property provides the full option object.
  * - The component includes built-in filtering functionality, allowing users to search through options by typing in the input field.
+ * - Supply CSS for the listbox positioning and scrolling, selected-display/search layout, and option and focus states.
+ *   Visually hide the value input without removing it from layout and focus handling; it participates in form validation.
  */
 export default class ComboBox extends mixins(StandardControlBase, ListboxMixin) {
     // #region STATICS, FIELDS, GETTERS

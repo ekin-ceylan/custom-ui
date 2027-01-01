@@ -17,6 +17,9 @@ import SlotCollectorMixin from '../mixins/slot-collector-mixin.js';
  * - Provide a stable `componentName` for logs/errors (minify-safe).
  * - Because it extends `LitElement`, instances have `updateComplete`, `requestUpdate`, etc.
  * - `createRenderRoot()` returns `this`, so styles and DOM are not encapsulated.
+ * The library supplies no CSS. To avoid a flash of unprocessed children, applications can hide each
+ * registered tag with separate `:not(:defined)` and `:state(collecting)` rules before its markup.
+ * The collecting state requires browser support for custom states.
  * @abstract Not intended to be used directly in component definitions (for example, with customElements.define). Extend this class to create concrete components.
  */
 export default class LightComponentBase extends mixins(LitElement, SlotCollectorMixin, PropValidatorMixin) {

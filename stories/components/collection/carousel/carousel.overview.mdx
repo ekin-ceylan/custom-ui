@@ -5,7 +5,7 @@ import * as CarouselStories from './carousel.stories.js';
 
 # Carousel
 
-`Carousel`, doğrudan alt elementlerini birer kart olarak gösteren responsive bir bileşendir. Varsayılan stillerde 992 pikselden dar ekranlarda kartlar sürüklenerek kaydırılır; daha geniş ekranlarda üç sütunlu grid görünümü kullanılır.
+`Carousel`, doğrudan alt elementlerini birer kart olarak gösteren responsive bir bileşendir. Storybook'un temel stillerinde 992 pikselden dar ekranlarda kartlar sürüklenerek kaydırılır; daha geniş ekranlarda üç sütunlu grid görünümü kullanılır.
 
 ## İlk örnek
 
@@ -46,7 +46,7 @@ defineComponent('typed-carousel', Carousel);
 </typed-carousel>
 ```
 
-Bu örnek her ekran genişliğinde kaydırmalı görünür. Bunun için `src/styles/carousel.css` dosyasına ek olarak geniş ekranlardaki grid görünümünü `slider` sınıfı için kapatan aşağıdaki CSS kullanılır:
+Bu örnek her ekran genişliğinde kaydırmalı görünür. Bunun için Storybook'un `stories/assets/styles/carousel.css` temel stillerine ek olarak geniş ekranlardaki grid görünümünü `slider` sınıfı için kapatan aşağıdaki CSS kullanılır:
 
 ```css
 /* Keeps the carousel in sliding mode on wide screens. */

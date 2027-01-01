@@ -1918,7 +1918,7 @@ Run against the built `dist` bundles after `npm run build` (e.g. at the end of p
 [ ] SM-03 ESM bundle via importmap + <script type="module"> (README setup) binds the same content
 [ ] SM-04 IIFE exposes window.CustomUI with the documented exports (LightComponentBase, html, component classes)
 [ ] SM-05 page streamed in chunks from a slow server with IIFE in <head>: raw children are never painted outside their slot while parsing (real-network counterpart of SC-1307)
-[ ] SM-06 the library's :not(:defined) CSS rule (src/styles, as shipped to users) hides components and their children until they are defined
+[-] SM-06 canceled: the library does not ship a stylesheet with a :not(:defined) rule
 [ ] SM-07 nested slot hosts on an IIFE page (select-box with custom-optgroup > custom-option) render all options
 [ ] SM-08 <template prop="..."> content on an IIFE page is assigned to the property (e.g. text-area description)
 */

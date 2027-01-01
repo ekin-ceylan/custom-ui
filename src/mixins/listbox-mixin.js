@@ -23,6 +23,9 @@ import { chevronDown } from '../modules/icons.js';
 
 /**
  * Mixin that adds listbox functionality to a component, including managing options, active index, and open/close state.
+ * The library supplies no CSS. Style the listbox popover with fixed positioning, zero margin and
+ * unset inset so the inline coordinates can position it; provide vertical overflow for long lists.
+ * Ensure active and focused options remain visually distinguishable.
  *
  * @template {LightComponentBaseConstructor} TBase
  * @param {TBase} Base - The base class to extend

@@ -115,7 +115,7 @@ export default function TextControlMixin(Base) {
 
         // #endregion STATICS, FIELDS, GETTERS
 
-        // #region LIFECYCLE
+        // #region LIFECYCLE HOOKS
 
         constructor(...args) {
             super(...args);

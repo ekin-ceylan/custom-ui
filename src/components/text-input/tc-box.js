@@ -5,7 +5,8 @@ import { mixins } from '../../modules/mixin-utils.js';
 import MaskPlaceholderMixin from '../../mixins/mask-placeholder-mixin.js';
 
 /**
- * Turkish Identification Number Input Box Component
+ * Turkish Identification Number Input Box Component.
+ * Supply CSS to align the mask underlay with the input text and prevent it from intercepting pointer events.
  */
 export default class TcBox extends mixins(TextControlBase, MaskPlaceholderMixin) {
     static get properties() {

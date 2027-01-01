@@ -9,6 +9,7 @@ import MaskPlaceholderMixin from '../../mixins/mask-placeholder-mixin.js';
  *
  * The `PhoneBox` component extends `TextControlBase` and incorporates the `renderMaskPlaceholder` util to provide a user-friendly interface for entering phone numbers.
  * It automatically formats the input as the user types, ensuring that the phone number adheres to a specific pattern.
+ * Supply CSS to align the mask underlay with the input text and prevent it from intercepting pointer events.
  */
 export default class PhoneBox extends mixins(TextControlBase, MaskPlaceholderMixin) {
     static get properties() {

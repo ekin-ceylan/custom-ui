@@ -20,8 +20,8 @@ import { LIBRARY_NAME } from '../modules/constants.js';
  * - Collects the host's children right before the first render. If the document is still being parsed
  *   (e.g. the library is loaded with a classic script in `<head>`), the first render waits for `DOMContentLoaded`
  *   so children parsed after the host are collected too. Children are not modified meanwhile (native `innerHTML` /
- *   `textContent` stay accurate); the host carries the `collecting` custom state until its first render,
- *   so the library CSS (`:state(collecting)`) hides it.
+ *   `textContent` stay accurate); when custom states are supported, the host carries the `collecting`
+ *   state until its first render. Applications may use `:state(collecting)` to hide it.
  * - Classifies collected nodes by their `slot` attribute (default: `'default'`), expands `<template>` content as is
  *   (an empty `<template>` provides a slot with no content, which suppresses the fallback)
  *   and assigns `prop="..."` nodes to properties. The result is kept on the host, so it is available before the first render.

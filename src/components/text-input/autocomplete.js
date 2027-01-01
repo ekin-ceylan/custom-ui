@@ -9,6 +9,11 @@ import { mixins } from '../../modules/mixin-utils.js';
 import { generateUniqueId } from '../../modules/unique-id-generator.js';
 import MaskPlaceholderMixin from '../../mixins/mask-placeholder-mixin.js';
 
+/**
+ * Text input with a filterable suggestion list and mask underlay.
+ * Supply CSS for listbox positioning and scrolling, visible option and focus states, and alignment
+ * of the non-interactive mask underlay with the input text.
+ */
 export default class Autocomplete extends mixins(TextControlBase, ListboxMixin, MaskPlaceholderMixin) {
     // #region STATICS, FIELDS, GETTERS
 

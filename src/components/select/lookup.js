@@ -16,6 +16,8 @@ import ListboxMixin from '../../mixins/listbox-mixin.js';
  * - Form reset uses the value attribute, or the selected value from the latest options assignment.
  * - The `value` property reflects the currently selected option's value, and the `selectedOption` property provides the full option object.
  * - The component includes built-in filtering functionality, allowing users to search through options by typing in the input field.
+ * - Supply CSS for listbox positioning and scrolling, and for option and focus states. Visually hide the
+ *   value input without removing it from layout and focus handling; it participates in form validation.
  */
 export default class Lookup extends mixins(StandardControlBase, ListboxMixin) {
     // #region STATICS, FIELDS, GETTERS

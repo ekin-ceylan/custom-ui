@@ -15,6 +15,9 @@ import { link, photo } from './modules/icons.js';
 /**
  * Rich Text Editor component for the Custom UI library.
  * Provides a rich text editing interface with support for images, links, and various text formatting options.
+ * The library supplies no CSS. Style the placeholder so it does not block editor interaction, and use
+ * `data-source-view` to distinguish source and editor views. Preserve the textarea's form validation
+ * and focus behavior when styling the inactive source view; both views are rendered in the DOM.
  * @extends {RichTextEditorBase}
  */
 export default class RichTextEditor extends RichTextEditorBase {

@@ -21,6 +21,8 @@ import { html, nothing } from 'lit';
  *
  * Override `renderMaskPlaceholderContent(currentValue, remainingPlaceholder)`
  * to customize the underlay content while preserving the default wrapper.
+ * The library supplies no CSS. Position the underlay over the input, align its font, spacing and padding
+ * with the input, and prevent it from intercepting pointer events.
  *
  * @template {Constructor<LightComponentBase>} TBase
  * @param {TBase} Base - The text-control class to extend.

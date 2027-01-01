@@ -7,7 +7,10 @@ const NATIVE_DRAG_CONTROLS = 'select, textarea, input:not([type="radio"], [type=
 
 /**
  * Responsive carousel. Each direct child element is projected as a card.
- * Link `carousel.css` to enable the responsive layout and transitions.
+ * The library supplies no CSS. For sliding, style the viewport to clip overflow and the track as a
+ * horizontal flex container with appropriately sized cards; apply `transform: translateX(var(--carousel-offset, 0px))`
+ * to the track. Sliding positions are calculated only when the track has `display: flex`.
+ * Add `touch-action: pan-y pinch-zoom` to the draggable viewport and optional transitions to the track.
  * `page-change` reports changes to the active page or page count as `{ page, pageCount }`.
  */
 export default class Carousel extends LightComponentBase {
